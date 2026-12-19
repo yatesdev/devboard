@@ -1,0 +1,56 @@
+use serde_json::Value;
+
+pub struct Me {
+    pub email: String,
+    pub site: String,
+}
+
+pub struct Issue {
+    pub key: String,
+    pub summary: String,
+    pub status: String,
+    pub assignee_email: Option<String>,
+    pub assignee_name: Option<String>,
+    pub description: Option<Value>,
+}
+
+#[derive(Clone)]
+pub struct Author {
+    pub login: String,
+    pub human: bool,
+}
+
+#[derive(Clone)]
+pub struct GhPr {
+    pub title: String,
+    pub branch: String,
+    pub number: u64,
+    pub url: String,
+    pub state: String,
+    pub repo: String,
+    pub reviews: Vec<(String, Author)>,
+    pub comments: Vec<Author>,
+}
+
+pub trait Tracker {
+    fn me(&self) -> Result<Me, String>;
+    fn search(&self, jql: &str) -> Result<Vec<Issue>, String>;
+}
+
+pub trait CodeHost {
+    /// Returns the viewer login and the PRs that the search found for the keys.
+    fn prs(&self, keys: &[String]) -> Result<(String, Vec<GhPr>), String>;
+}
+
+pub fn run(cmd: &str, args: &[&str]) -> Result<String, String> {
+    let out = std::process::Command::new(cmd)
+        .args(args)
+        .output()
+        .map_err(|e| format!("{cmd}: {e}. Is it installed?"))?;
+    if !out.status.success() {
+        let err = String::from_utf8_lossy(&out.stderr);
+        let last = err.lines().rev().find(|l| !l.trim().is_empty()).unwrap_or("no message");
+        return Err(format!("{cmd} {}: {last}", args.first().unwrap_or(&"")));
+    }
+    Ok(String::from_utf8_lossy(&out.stdout).into_owned())
+}

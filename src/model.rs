@@ -1,0 +1,45 @@
+use serde::{Deserialize, Serialize};
+
+pub const STAGES: [&str; 3] = ["In Progress", "Review: mine", "Review: reviewer"];
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Board {
+    pub stages: Vec<String>,
+    pub tickets: Vec<Ticket>,
+    pub hidden: u32,
+    pub repos_dir: String,
+    pub repos: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Ticket {
+    pub stage: String,
+    pub key: String,
+    pub summary: String,
+    pub assignee: String,
+    pub url: String,
+    pub prs: Vec<Pr>,
+    pub worktree: Option<String>,
+    pub root: Option<String>,
+    pub description: String,
+    pub actions: Vec<Action>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+pub struct Pr {
+    pub repo: String,
+    pub number: u64,
+    pub url: String,
+    pub state: String,
+    pub changes: u32,
+    pub comments: u32,
+    pub root: Option<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[serde(tag = "kind", rename_all = "lowercase")]
+pub enum Action {
+    Link { id: String, label: String, href: String },
+}

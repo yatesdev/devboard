@@ -1,0 +1,116 @@
+use crate::adf;
+use crate::config::{expand, Config};
+use crate::model::{Action, Board, Pr, Ticket, STAGES};
+use crate::source::{CodeHost, GhPr, Issue, Tracker};
+use std::path::Path;
+
+/// True when KEY is in TEXT, case ignored, with no letter or digit before it and no digit after it.
+pub fn has_key(text: &str, key: &str) -> bool {
+    let (t, k) = (text.to_ascii_uppercase(), key.to_ascii_uppercase());
+    t.match_indices(&k).any(|(i, _)| {
+        let before = t[..i].chars().next_back();
+        let after = t[i + k.len()..].chars().next();
+        !before.is_some_and(|c| c.is_ascii_alphanumeric()) && !after.is_some_and(|c| c.is_ascii_digit())
+    })
+}
+
+/// Returns (changes requested, other reviews and comments) from humans other than ME. Approvals are ignored.
+pub fn feedback(pr: &GhPr, me: &str) -> (u32, u32) {
+    let human = |a: &crate::source::Author| a.human && a.login != me;
+    let reviews: Vec<&str> = pr.reviews.iter().filter(|(s, a)| human(a) && s != "APPROVED").map(|(s, _)| s.as_str()).collect();
+    let changes = reviews.iter().filter(|s| **s == "CHANGES_REQUESTED").count() as u32;
+    let comments = pr.comments.iter().filter(|a| human(a)).count() as u32;
+    (changes, reviews.len() as u32 - changes + comments)
+}
+
+pub fn stage(issue: &Issue, email: &str, cfg: &Config) -> Option<&'static str> {
+    if issue.status == cfg.jira.in_progress {
+        Some(STAGES[0])
+    } else if issue.status == cfg.jira.review {
+        Some(if issue.assignee_email.as_deref() == Some(email) { STAGES[1] } else { STAGES[2] })
+    } else {
+        None
+    }
+}
+
+pub fn jql(cfg: &Config) -> String {
+    format!(
+        "(status = \"{}\" AND assignee = currentUser()) OR (status = \"{}\" AND (assignee = currentUser() OR {} = currentUser())) ORDER BY key",
+        cfg.jira.in_progress, cfg.jira.review, cfg.jira.reviewers_field
+    )
+}
+
+fn checkout(repos: &Path, repo: &str) -> Option<String> {
+    let dir = repos.join(repo);
+    dir.join(".git").exists().then(|| dir.to_string_lossy().into_owned())
+}
+
+pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], cfg: &Config) -> Board {
+    let repos_dir = expand(&cfg.paths.repos);
+    let mut tickets: Vec<Ticket> = issues
+        .iter()
+        .filter_map(|i| {
+            let st = stage(i, email, cfg)?;
+            let mut mine: Vec<&GhPr> = prs
+                .iter()
+                .filter(|p| p.state != "CLOSED" && (has_key(&p.title, &i.key) || has_key(&p.branch, &i.key)))
+                .collect();
+            mine.sort_by(|a, b| (&a.repo, a.number).cmp(&(&b.repo, b.number)));
+            mine.dedup_by(|a, b| a.url == b.url);
+            let url = format!("https://{site}/browse/{}", i.key);
+            Some(Ticket {
+                stage: st.into(),
+                key: i.key.clone(),
+                summary: i.summary.clone(),
+                assignee: i.assignee_name.clone().unwrap_or_else(|| "Unassigned".into()),
+                prs: mine
+                    .iter()
+                    .map(|p| {
+                        let (changes, comments) = if p.state == "OPEN" { feedback(p, me) } else { (0, 0) };
+                        Pr {
+                            repo: p.repo.clone(),
+                            number: p.number,
+                            url: p.url.clone(),
+                            state: p.state.to_lowercase(),
+                            changes,
+                            comments,
+                            root: checkout(&repos_dir, &p.repo),
+                        }
+                    })
+                    .collect(),
+                worktree: None,
+                root: None,
+                description: adf::markdown(i.description.as_ref()),
+                actions: vec![Action::Link { id: "jira".into(), label: "Open in Jira".into(), href: url.clone() }],
+                url,
+            })
+        })
+        .collect();
+    tickets.sort_by(|a, b| {
+        let idx = |s: &str| STAGES.iter().position(|x| *x == s);
+        (idx(&a.stage), &a.key).cmp(&(idx(&b.stage), &b.key))
+    });
+    let mut repos: Vec<String> = std::fs::read_dir(&repos_dir)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .filter(|e| e.path().join(".git").exists())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .collect();
+    repos.sort();
+    Board {
+        stages: STAGES.iter().map(|s| s.to_string()).collect(),
+        tickets,
+        hidden: 0,
+        repos_dir: repos_dir.to_string_lossy().into_owned(),
+        repos,
+    }
+}
+
+pub fn load(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<Board, String> {
+    let me = tracker.me()?;
+    let issues = tracker.search(&jql(cfg))?;
+    let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
+    let (login, prs) = host.prs(&keys)?;
+    Ok(build(&issues, &me.email, &me.site, &login, &prs, cfg))
+}
