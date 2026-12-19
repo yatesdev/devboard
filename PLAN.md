@@ -27,5 +27,4 @@ Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (
 # Handoff
 <!-- open gaps only, max 5 bullets. Rewrite at each slice close. -->
 - The design spec is on the claude-dev-flow branch `worktree-devboard-design`, not on `main`.
-- Unverified: `hunk diff` accepts the empty-tree ID (slice 5 checks it).
 - The repo name `devboard` is a placeholder.
