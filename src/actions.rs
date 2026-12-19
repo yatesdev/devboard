@@ -121,7 +121,7 @@ pub fn run(argvs: &[Vec<String>]) -> Result<(), String> {
         if let Some(script) = argv.get(1).filter(|a| a.starts_with(&*bin().to_string_lossy()))
             && !std::path::Path::new(script).exists()
         {
-            return Err(format!("{script} is missing. Run /dev-flow-start once to install the dev-flow scripts"));
+            return Err(format!("{script} is missing. Run /dev-flow-start once with dev-flow 0.4.5 or later to install it"));
         }
         let args: Vec<&str> = argv[1..].iter().map(String::as_str).collect();
         crate::source::run(&argv[0], &args)?;
