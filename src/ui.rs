@@ -43,27 +43,29 @@ pub fn iso_age(s: &str) -> Option<SystemTime> {
     Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).ok()?))
 }
 
-/// Returns styled lines: headings bold, fenced code dim, `**x**` bold.
+/// Renders Markdown with `tui-markdown` and returns owned lines. An autolink shows only its URL, not `url (url)`.
 pub fn md(text: &str) -> Vec<Line<'static>> {
-    let mut code = false;
-    text.lines()
+    use tui_markdown::pulldown_cmark::{Event, LinkType, Options, Parser, Tag, TagEnd};
+    let opts = Options::ENABLE_TABLES | Options::ENABLE_TASKLISTS | Options::ENABLE_STRIKETHROUGH | Options::ENABLE_GFM;
+    let mut auto = vec![];
+    let events = Parser::new_ext(text, opts).filter(|e| match e {
+        Event::Start(Tag::Link { link_type, .. }) => {
+            auto.push(matches!(link_type, LinkType::Autolink | LinkType::Email));
+            !auto.last().copied().unwrap_or(false)
+        }
+        Event::End(TagEnd::Link) => !auto.pop().unwrap_or(false),
+        _ => true,
+    });
+    let t = tui_markdown::Options::default().render_events(events);
+    t.lines
+        .into_iter()
         .map(|l| {
-            if l.starts_with("```") {
-                code = !code;
-                return Line::from(l.to_string()).dim();
+            let spans: Vec<Span<'static>> = l.spans.into_iter().map(|s| Span::styled(s.content.into_owned(), s.style)).collect();
+            let line = Line::from(spans).style(t.style.patch(l.style));
+            match l.alignment {
+                Some(a) => line.alignment(a),
+                None => line,
             }
-            if code {
-                return Line::from(l.to_string()).dim();
-            }
-            if l.starts_with('#') {
-                return Line::from(l.trim_start_matches('#').trim().to_string()).bold();
-            }
-            Line::from(
-                l.split("**")
-                    .enumerate()
-                    .map(|(i, part)| if i % 2 == 1 { Span::from(part.to_string()).bold() } else { Span::from(part.to_string()) })
-                    .collect::<Vec<_>>(),
-            )
         })
         .collect()
 }

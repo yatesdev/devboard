@@ -352,8 +352,10 @@ fn main(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'stat
     let Some(p) = plan(t).filter(|_| s == 1) else { return (name, lines) };
     let Some(from) = p.slices.get(item).map(|sel| sel.line) else { return (name, lines) };
     let to = from + 1 + p.text.lines().skip(from + 1).take_while(|l| l.starts_with(' ')).count();
+    let src: Vec<&str> = p.text.lines().collect();
     let hl = Style::new().bg(Color::Indexed(236));
-    let lines = lines.into_iter().enumerate().skip(from).map(|(i, l)| if i < to { l.patch_style(hl) } else { l }).collect();
+    let block = md(&src[from..to].join("\n")).into_iter().map(|l| l.patch_style(hl));
+    let lines = block.chain([Line::from("")]).chain(md(&src[to..].join("\n"))).collect();
     (format!("{name} · slice {}", item + 1), lines)
 }
 

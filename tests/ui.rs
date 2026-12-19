@@ -221,3 +221,10 @@ fn links_enter_selects_board_ticket_or_opens_jira() {
     assert_eq!(a.key(KeyCode::Char('c')), vec![]);
     assert_eq!(a.error.as_deref(), Some("A-3 has no coordinator. Press s to start it"));
 }
+
+#[test]
+fn markdown_autolink_shows_url_once() {
+    let text = |l: &ratatui::text::Line| l.spans.iter().map(|s| s.content.as_ref()).collect::<String>();
+    let lines = ui::md("see <https://j/browse/A-1> and [docs](https://d)");
+    assert_eq!(text(&lines[0]), "see https://j/browse/A-1 and docs (https://d)");
+}
