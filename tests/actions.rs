@@ -11,7 +11,7 @@ fn cfg() -> Config {
 }
 
 fn pr(repo: &str, n: u64, state: &str, cloned: bool) -> Pr {
-    Pr { repo: repo.into(), number: n, url: format!("https://gh/{repo}/{n}"), state: state.into(), changes: 0, comments: 0, root: cloned.then(|| format!("/r/{repo}")) }
+    Pr { repo: repo.into(), number: n, url: format!("https://gh/{repo}/{n}"), state: state.into(), changes: 0, comments: 0, root: cloned.then(|| format!("/r/{repo}")), ..Default::default() }
 }
 
 fn t(key: &str, stage: &str) -> Ticket {

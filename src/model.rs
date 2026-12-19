@@ -53,6 +53,37 @@ pub struct Pr {
     pub changes: u32,
     pub comments: u32,
     pub root: Option<String>,
+    #[serde(flatten, default)]
+    pub info: PrInfo,
+}
+
+/// The PR data for the PRs section. Threads are the open review threads only.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+#[serde(default)]
+pub struct PrInfo {
+    pub draft: bool,
+    pub review: String,
+    pub additions: u32,
+    pub deletions: u32,
+    pub files: u32,
+    pub ci: String,
+    pub checks: Vec<Check>,
+    pub threads: Vec<Thread>,
+    pub reviewers: Vec<String>,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct Check {
+    pub name: String,
+    pub state: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct Thread {
+    pub path: String,
+    pub line: Option<u64>,
+    pub author: String,
+    pub body: String,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]

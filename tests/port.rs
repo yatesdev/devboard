@@ -23,6 +23,7 @@ fn pr(title: &str, branch: &str, repo: &str, n: u64, state: &str) -> GhPr {
         repo: repo.into(),
         reviews: vec![],
         comments: vec![],
+        ..Default::default()
     }
 }
 
@@ -96,7 +97,7 @@ fn board_rows() {
     assert_eq!(b.tickets[0].url, "https://x.net/browse/A-5");
     let a2 = &b.tickets[1];
     assert_eq!(a2.prs.len(), 2);
-    assert_eq!(a2.prs[0], Pr { repo: "api".into(), number: 4, url: "api/4".into(), state: "open".into(), changes: 1, comments: 1, root: Some(tmp.join("api").to_string_lossy().into()) });
+    assert_eq!(a2.prs[0], Pr { repo: "api".into(), number: 4, url: "api/4".into(), state: "open".into(), changes: 1, comments: 1, root: Some(tmp.join("api").to_string_lossy().into()), ..Default::default() });
     assert_eq!((a2.prs[1].state.as_str(), a2.prs[1].root.as_deref()), ("merged", None));
     assert_eq!(b.repos, ["api"]);
     assert_eq!(b.hidden, 0);
@@ -136,7 +137,19 @@ fn gh_query_and_parse() {
     assert!(q.contains("c1: search(query: \"org:O is:pr A-7\""));
     let out = json!({"data": {"viewer": {"login": "me"}, "c0": {"nodes": [{}, {"title": "[A-1]", "headRefName": "b", "number": 2, "url": "u",
         "state": "OPEN", "repository": {"name": "api"}, "reviews": {"nodes": [{"state": "COMMENTED", "author": null}]},
-        "comments": {"nodes": [{"author": {"__typename": "Bot", "login": "ci"}}]}}]}}});
+        "comments": {"nodes": [{"author": {"__typename": "Bot", "login": "ci"}}]},
+        "isDraft": false, "reviewDecision": "APPROVED", "additions": 32, "deletions": 1, "changedFiles": 2,
+        "reviewRequests": {"nodes": [{"requestedReviewer": {"login": "ann"}}, {"requestedReviewer": {}}]},
+        "reviewThreads": {"nodes": [{"isResolved": true, "path": "a.kt", "line": 1, "comments": {"nodes": [{"author": {"login": "x"}, "body": "old"}]}},
+                                    {"isResolved": false, "path": "b.kt", "line": null, "comments": {"nodes": [{"author": {"login": "bob"}, "body": "why?"}]}}]},
+        "commits": {"nodes": [{"commit": {"statusCheckRollup": {"state": "FAILURE", "contexts": {"nodes": [
+            {"name": "Build", "conclusion": "SUCCESS", "status": "COMPLETED"}, {"name": "Test", "conclusion": null, "status": "IN_PROGRESS"},
+            {"context": "lint", "state": "FAILURE"}, {}]}}}}]}}]}}});
     let (me, prs) = gh::parse(&out.to_string()).unwrap();
     assert_eq!((me.as_str(), prs.len(), prs[0].reviews.len(), prs[0].comments[0].human), ("me", 1, 0, false));
+    let i = &prs[0].info;
+    assert_eq!((i.review.as_str(), i.additions, i.deletions, i.files, i.ci.as_str(), i.reviewers.clone()), ("APPROVED", 32, 1, 2, "FAILURE", vec!["ann".to_string()]));
+    let checks: Vec<(&str, &str)> = i.checks.iter().map(|c| (c.name.as_str(), c.state.as_str())).collect();
+    assert_eq!(checks, [("Build", "SUCCESS"), ("Test", "IN_PROGRESS"), ("lint", "FAILURE")]);
+    assert_eq!(i.threads, [Thread { path: "b.kt".into(), line: None, author: "bob".into(), body: "why?".into() }]);
 }

@@ -1,3 +1,4 @@
+use crate::model::{Check, PrInfo, Thread};
 use crate::source::{run, Author, CodeHost, GhPr};
 use serde_json::Value;
 
@@ -17,12 +18,50 @@ pub fn query(org: &str, keys: &[String]) -> String {
                 "c{i}: search(query: \"org:{org} is:pr {}\", type: ISSUE, first: 100) \
                  {{nodes {{... on PullRequest {{title headRefName number url state repository {{name}} \
                  reviews(last: 50) {{nodes {{state author {{__typename login}}}}}} \
-                 comments(last: 50) {{nodes {{author {{__typename login}}}}}}}}}}}}",
+                 comments(last: 50) {{nodes {{author {{__typename login}}}}}} \
+                 isDraft reviewDecision additions deletions changedFiles \
+                 reviewRequests(first: 10) {{nodes {{requestedReviewer {{... on User {{login}}}}}}}} \
+                 reviewThreads(first: 50) {{nodes {{isResolved path line comments(first: 1) {{nodes {{author {{login}} body}}}}}}}} \
+                 commits(last: 1) {{nodes {{commit {{statusCheckRollup {{state contexts(first: 30) \
+                 {{nodes {{... on CheckRun {{name conclusion status}} ... on StatusContext {{context state}}}}}}}}}}}}}}}}}}}}",
+
                 c.join(" OR ")
             )
         })
         .collect();
     format!("{{viewer {{login}} {}}}", parts.join(" "))
+}
+
+fn nodes(v: &Value) -> impl Iterator<Item = &Value> {
+    v["nodes"].as_array().into_iter().flatten()
+}
+
+fn info(n: &Value) -> PrInfo {
+    let s = |v: &Value| v.as_str().unwrap_or_default().to_string();
+    let rollup = &n["commits"]["nodes"][0]["commit"]["statusCheckRollup"];
+    PrInfo {
+        draft: n["isDraft"].as_bool().unwrap_or(false),
+        review: s(&n["reviewDecision"]),
+        additions: n["additions"].as_u64().unwrap_or(0) as u32,
+        deletions: n["deletions"].as_u64().unwrap_or(0) as u32,
+        files: n["changedFiles"].as_u64().unwrap_or(0) as u32,
+        ci: s(&rollup["state"]),
+        checks: nodes(&rollup["contexts"])
+            .filter(|c| c.as_object().is_some_and(|o| !o.is_empty()))
+            .map(|c| Check {
+                name: s(if c["name"].is_null() { &c["context"] } else { &c["name"] }),
+                state: s([&c["conclusion"], &c["state"], &c["status"]].into_iter().find(|v| !v.is_null()).unwrap_or(&Value::Null)),
+            })
+            .collect(),
+        threads: nodes(&n["reviewThreads"])
+            .filter(|t| t["isResolved"] == false)
+            .map(|t| {
+                let c = &t["comments"]["nodes"][0];
+                Thread { path: s(&t["path"]), line: t["line"].as_u64(), author: s(&c["author"]["login"]), body: s(&c["body"]) }
+            })
+            .collect(),
+        reviewers: nodes(&n["reviewRequests"]).filter_map(|r| r["requestedReviewer"]["login"].as_str().map(str::to_string)).collect(),
+    }
 }
 
 fn author(v: &Value) -> Author {
@@ -58,6 +97,7 @@ pub fn parse(out: &str) -> Result<(String, Vec<GhPr>), String> {
                     .filter(|c| !c["author"].is_null())
                     .map(|c| author(&c["author"]))
                     .collect(),
+                info: info(n),
             });
         }
     }

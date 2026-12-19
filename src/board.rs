@@ -75,6 +75,7 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
                             changes,
                             comments,
                             root: checkout(&repos_dir, &p.repo),
+                            info: p.info.clone(),
                         }
                     })
                     .collect(),

@@ -33,6 +33,7 @@ pub struct GhPr {
     pub repo: String,
     pub reviews: Vec<(String, Author)>,
     pub comments: Vec<Author>,
+    pub info: crate::model::PrInfo,
 }
 
 pub struct Comment {

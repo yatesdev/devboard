@@ -98,6 +98,25 @@ fn marker_badge(t: &Ticket) -> Vec<Span<'static>> {
     marker(t).map(|(i, c, text)| badge(format!("{i} {text}"), c)).into_iter().collect()
 }
 
+/// The icon and color of a CI or check state.
+pub fn check_style(state: &str) -> (char, Color) {
+    match state {
+        "SUCCESS" => ('\u{f00c}', Color::Green),
+        "NEUTRAL" | "SKIPPED" => ('\u{f068}', DIM),
+        "FAILURE" | "ERROR" | "CANCELLED" | "TIMED_OUT" | "ACTION_REQUIRED" | "STARTUP_FAILURE" => ('\u{f00d}', Color::Red),
+        _ => ('\u{f017}', Color::Yellow),
+    }
+}
+
+pub fn review_span(review: &str) -> Option<Span<'static>> {
+    match review {
+        "APPROVED" => Some(Span::from("\u{f164} approved").fg(Color::Green)),
+        "CHANGES_REQUESTED" => Some(Span::from("\u{f071} changes").fg(Color::Red)),
+        "REVIEW_REQUIRED" => Some(Span::from("\u{f06e} review needed").fg(DIM)),
+        _ => None,
+    }
+}
+
 fn pr_spans(t: &Ticket) -> Vec<Span<'static>> {
     let mut out = vec![];
     for p in &t.prs {
@@ -108,6 +127,10 @@ fn pr_spans(t: &Ticket) -> Vec<Span<'static>> {
         };
         out.push(Span::from(format!("{icon} ")).fg(color));
         out.push(Span::from(format!("{}#{}", p.repo, p.number)).fg(Color::Gray));
+        if !p.info.ci.is_empty() && p.state == "open" {
+            let (i, c) = check_style(&p.info.ci);
+            out.push(Span::from(format!(" {i}")).fg(c));
+        }
         let n = p.changes + p.comments;
         if n > 0 {
             out.push(Span::from(format!(" \u{f075} {n}")).fg(Color::Yellow));
@@ -130,8 +153,10 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
         if app.section == crate::detail::ACTIVITY {
             k.push(("[ ]", "tab"));
         }
-        if app.section == 2 {
-            k.push(("enter", "session"));
+        match app.section {
+            2 => k.push(("enter", "session")),
+            3 => k.push(("enter", "open PR")),
+            _ => {}
         }
         k.push(("b", "board"));
         k

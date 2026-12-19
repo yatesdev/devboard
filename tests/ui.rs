@@ -12,7 +12,7 @@ fn ticket(stage: &str, key: &str) -> Ticket {
         summary: format!("summary of {key}"),
         assignee: "me".into(),
         url: "u".into(),
-        prs: vec![Pr { repo: "api".into(), number: 7, url: "p".into(), state: "open".into(), changes: 1, comments: 2, root: None }],
+        prs: vec![Pr { repo: "api".into(), number: 7, url: "p".into(), state: "open".into(), changes: 1, comments: 2, root: None, ..Default::default() }],
         worktree: None,
         root: None,
         description: "# Goal\n\nDo **it**".into(),
@@ -155,4 +155,29 @@ fn repos_section_and_enter() {
     assert_eq!(a.key(KeyCode::Enter), vec![]);
     assert_eq!(a.error.as_deref(), Some("no Claude session runs in /w/web"));
     std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn prs_section_and_card_ci() {
+    let mut a = app();
+    let p = &mut a.board.as_mut().unwrap().tickets[0].prs[0];
+    p.info = PrInfo {
+        review: "CHANGES_REQUESTED".into(),
+        additions: 30,
+        deletions: 10,
+        files: 3,
+        ci: "FAILURE".into(),
+        checks: vec![Check { name: "Build".into(), state: "SUCCESS".into() }, Check { name: "Lint".into(), state: "FAILURE".into() }],
+        threads: vec![Thread { path: "a.kt".into(), line: Some(4), author: "bob".into(), body: "why **this**?".into() }],
+        reviewers: vec!["ann".into()],
+        ..Default::default()
+    };
+    assert!(screen(&a).contains("api#7 \u{f00d}"), "CI mark on the card");
+    a.key(KeyCode::Enter);
+    a.key(KeyCode::Char('4'));
+    let s = screen(&a);
+    for want in ["#7 api", "+30 −10", "\u{f071} changes", "CI failure", "in 3 files", "requested  ann", "Checks 2", "\u{f00d} Lint", "Open threads 1", "a.kt:4  bob", "why this?"] {
+        assert!(s.contains(want), "missing {want:?} in\n{s}");
+    }
+    assert_eq!(a.key(KeyCode::Enter), vec![Req::Act(Action::Link { id: "pr".into(), label: "Open PR".into(), href: "p".into() })]);
 }

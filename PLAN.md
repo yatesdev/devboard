@@ -13,11 +13,12 @@ devboard: a card board plus a lazygit-style detail view with 6 sidebar sections,
 2. [x] Detail frame and [1] Ticket: sections control the right panel. Priority, type, epic, updated.
 3. [x] [2] Plan: slices with ✔ ▶ ○ and a progress bar. Right panel PLAN.md. `e`, `h`.
 4. [x] [3] Repos: plan state, herdr agent status, commits ahead, dirty files. Enter opens the session.
-5. [>] [4] PRs: CI checks, review decision, +/− lines, open threads. CI dot on the cards.
-6. [ ] [5] Activity │ Comments: inbox lines and Jira comments as section tabs, `[` and `]`.
+5. [x] [4] PRs: CI checks, review decision, +/− lines, open threads. CI dot on the cards.
+6. [>] [5] Activity │ Comments: inbox lines and Jira comments as section tabs, `[` and `]`.
 7. [ ] [6] Links: parent epic, issue links, sub-tasks. Enter selects the ticket or opens Jira.
 
 # Handoff
 - `acli workitem search` refuses `updated`, `parent`, `issuelinks`, `subtasks`. One `workitem view` per opened ticket gives them, with comments.
 - Sprint (`customfield_10020`) and story points (`customfield_10016`) IDs are not verified. Not used.
+- The PR query adds about 1.1 s to a load (2.9 s, was 1.8 s, measured). Option: fetch checks and threads per PR.
 - The user may drop the inbox (Activity tab) later.

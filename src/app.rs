@@ -114,6 +114,11 @@ impl App {
             }
             return vec![Req::Act(Action::Focus { id: "session".into(), label: "Go to session".into(), dir: r.wt })];
         }
+        if self.section == 3
+            && let Some(p) = t.prs.get(self.item)
+        {
+            return vec![Req::Act(Action::Link { id: "pr".into(), label: "Open PR".into(), href: p.url.clone() })];
+        }
         vec![]
     }
 

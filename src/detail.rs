@@ -2,7 +2,7 @@
 use crate::app::{App, Fetch};
 use crate::local::{canon, parse_plan, parse_slices, slice_state, RepoLine, Slice};
 use crate::model::{Extra, Link, Ticket};
-use crate::ui::{badge, iso_age, md, rounded, stage_style, DIM, FOCUS};
+use crate::ui::{badge, check_style, iso_age, md, review_span, rounded, stage_style, DIM, FOCUS};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
@@ -117,7 +117,24 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
         3 => t
             .prs
             .iter()
-            .map(|p| Line::from(vec![Span::from(format!("#{} ", p.number)).fg(Color::Cyan), Span::from(p.repo.clone()), Span::from(format!("  {}", p.state)).fg(DIM)]))
+            .map(|p| {
+                let i = &p.info;
+                let (icon, color) = pr_state(p);
+                let mut spans = vec![Span::from(format!("{icon} ")).fg(color), Span::from(format!("#{} ", p.number)).fg(Color::Cyan), Span::from(format!("{:<14}", p.repo))];
+                if !i.ci.is_empty() {
+                    let (c, cc) = check_style(&i.ci);
+                    spans.push(Span::from(format!("{c} ")).fg(cc));
+                }
+                if let Some(r) = review_span(&i.review) {
+                    spans.push(Span::from(r.content.chars().next().unwrap_or(' ').to_string()).style(r.style));
+                }
+                spans.push(Span::from(format!(" +{}", i.additions)).fg(Color::Green));
+                spans.push(Span::from(format!(" −{}", i.deletions)).fg(Color::Red));
+                if !i.threads.is_empty() {
+                    spans.push(Span::from(format!("  \u{f075} {}", i.threads.len())).fg(Color::Yellow));
+                }
+                Line::from(spans)
+            })
             .collect(),
         ACTIVITY if app.sub == 1 => match extra(app, t) {
             Some(x) => x
@@ -193,6 +210,59 @@ fn stepper(state: &str) -> Line<'static> {
     Line::from(spans)
 }
 
+fn pr_state(p: &crate::model::Pr) -> (char, Color) {
+    match p.state.as_str() {
+        "merged" => ('\u{f419}', Color::Magenta),
+        "open" if p.info.draft => ('\u{f407}', DIM),
+        "open" => ('\u{f407}', Color::Green),
+        _ => ('\u{f407}', Color::Red),
+    }
+}
+
+fn pr_panel(p: &crate::model::Pr) -> Vec<Line<'static>> {
+    let i = &p.info;
+    let (icon, color) = pr_state(p);
+    let mut head = vec![badge(format!("{icon} {}", p.state), color)];
+    if let Some(r) = review_span(&i.review) {
+        head.extend([Span::from("  "), r]);
+    }
+    if !i.ci.is_empty() {
+        let (c, cc) = check_style(&i.ci);
+        head.push(Span::from(format!("  {c} CI {}", i.ci.to_lowercase())).fg(cc));
+    }
+    let total = (i.additions + i.deletions).max(1);
+    let plus = (i.additions * 20).div_ceil(total) as usize;
+    let mut lines = vec![
+        Line::from(head),
+        Line::from(""),
+        Line::from(vec![
+            Span::from(format!("+{} ", i.additions)).fg(Color::Green),
+            Span::from(format!("−{} ", i.deletions)).fg(Color::Red),
+            Span::from(format!("in {} files  ", i.files)).fg(DIM),
+            Span::from("▇".repeat(plus.min(20))).fg(Color::Green),
+            Span::from("▇".repeat(20 - plus.min(20))).fg(Color::Red),
+        ]),
+    ];
+    if !i.reviewers.is_empty() {
+        lines.push(Line::from(vec![Span::from("requested  ").fg(DIM), Span::from(i.reviewers.join(", "))]));
+    }
+    lines.push(Line::from(p.url.clone()).fg(Color::Blue));
+    if !i.checks.is_empty() {
+        lines.extend([Line::from(""), Line::from(format!("\u{f0ae} Checks {}", i.checks.len())).bold()]);
+        lines.extend(i.checks.iter().map(|c| {
+            let (ci, cc) = check_style(&c.state);
+            Line::from(vec![Span::from(format!("  {ci} ")).fg(cc), Span::from(c.name.clone())])
+        }));
+    }
+    lines.extend([Line::from(""), Line::from(format!("\u{f075} Open threads {}", i.threads.len())).bold()]);
+    for t in &i.threads {
+        let at = t.line.map_or(String::new(), |l| format!(":{l}"));
+        lines.push(Line::from(vec![Span::from(format!("  {}{at}", t.path)).fg(Color::Cyan), Span::from(format!("  {}", t.author)).fg(DIM)]));
+        lines.extend(md(&t.body).into_iter().take(6).map(|l| Line::from([vec![Span::from("    ")], l.spans].concat())));
+    }
+    lines
+}
+
 fn is_done(state: &str) -> bool {
     matches!(state, "done" | "pr" | "merged")
 }
@@ -261,7 +331,7 @@ fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'sta
             None => ("Repos".into(), none("No repo sessions. Press s to start the coordinator.")),
         },
         3 => match t.prs.get(item) {
-            Some(p) => (format!("{}#{}", p.repo, p.number), vec![Line::from(p.state.clone()), Line::from(p.url.clone()).fg(Color::Blue)]),
+            Some(p) => (format!("{}#{}{}", p.repo, p.number, if p.info.draft { " · draft" } else { "" }), pr_panel(p)),
             None => ("PRs".into(), none("No pull requests.")),
         },
         ACTIVITY if app.sub == 1 => match app.extra.get(&t.key) {

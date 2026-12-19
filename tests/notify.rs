@@ -5,7 +5,7 @@ use devboard::notify::{argv, events, snapshot};
 fn t(key: &str, stage: &str, marker: Option<&str>, fb: u32) -> Ticket {
     Ticket {
         stage: stage.into(), key: key.into(), summary: format!("summary {key}"), assignee: "a".into(), url: "u".into(),
-        prs: vec![Pr { repo: "api".into(), number: 7, url: format!("pr/{key}"), state: "open".into(), changes: 0, comments: fb, root: None }],
+        prs: vec![Pr { repo: "api".into(), number: 7, url: format!("pr/{key}"), state: "open".into(), changes: 0, comments: fb, root: None, ..Default::default() }],
         worktree: None, root: None, description: String::new(), actions: vec![], ticket_dir: None, marker: marker.map(Into::into),
         ..Default::default()
     }
