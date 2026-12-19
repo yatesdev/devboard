@@ -50,7 +50,7 @@ fn screen(app: &App) -> String {
 #[test]
 fn board_shows_three_columns_and_cards() {
     let s = screen(&app());
-    for want in ["In Progress  1", "Review: mine  1", "Review: reviewer  1", "A-1", "summary of A-1", "api#7 \u{f075} 3", "q quit"] {
+    for want in ["In Progress  1 ", "Review: mine  1 ", "Review: reviewer  1 ", "A-1", "summary of A-1", "api#7 \u{f075} 3", "q quit"] {
         assert!(s.contains(want), "missing {want:?} in\n{s}");
     }
 }
@@ -129,7 +129,7 @@ fn plan_section_shows_slices_and_progress() {
     a.key(KeyCode::Enter);
     a.key(KeyCode::Char('2'));
     let s = screen(&a);
-    for want in ["█████░░░░░ 1/2", "pr", "1 api: first", "2 web: second", "PLAN.md"] {
+    for want in ["Plan 1/2", "pr", "1 api: first", "2 web: second", "PLAN.md"] {
         assert!(s.contains(want), "missing {want:?} in\n{s}");
     }
 }

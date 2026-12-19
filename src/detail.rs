@@ -145,7 +145,7 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
                     let (c, cc) = check_style(&i.ci);
                     spans.push(Span::from(format!("{c} ")).fg(cc));
                 }
-                if let Some(r) = review_span(&i.review) {
+                if let Some(r) = review_span(&i.review).filter(|_| i.review != "APPROVED") {
                     spans.push(Span::from(r.content.chars().next().unwrap_or(' ').to_string()).style(r.style));
                 }
                 spans.push(Span::from(format!(" +{}", i.additions)).fg(Color::Green));
@@ -316,13 +316,7 @@ pub fn state_style(state: &str) -> (char, Color) {
 fn progress(p: &Local) -> Vec<Span<'static>> {
     let total = p.slices.len();
     let done = p.slices.iter().filter(|s| is_done(&slice_state(s, &p.repos))).count();
-    let fill = (done * 10).checked_div(total).unwrap_or(0);
-    vec![
-        Span::from(" "),
-        Span::from("█".repeat(fill)).fg(Color::Green),
-        Span::from("░".repeat(10 - fill)).fg(DIM),
-        Span::from(format!(" {done}/{total}")).fg(DIM),
-    ]
+    vec![Span::from(format!(" {done}/{total}")).fg(if done == total { Color::Green } else { DIM })]
 }
 
 /// The title and lines of the right panel for item ITEM of section S. For a slice, the panel starts at its line.

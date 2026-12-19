@@ -79,18 +79,16 @@ pub fn stage_style(stage: &str) -> (char, Color) {
     }
 }
 
-/// The marker as an icon, a color, and its text without the `●`.
-fn marker(t: &Ticket) -> Option<(char, Color, String)> {
+/// The marker as a color and its text without the `●`.
+fn marker(t: &Ticket) -> Option<(Color, String)> {
     let text = t.marker.as_deref()?.trim_start_matches("● ").to_string();
-    let (icon, color) = match text.split(' ').next().unwrap_or("") {
-        "waiting" => ('\u{f017}', Color::Yellow),
-        "question" => ('\u{f128}', Color::Yellow),
-        "review" => ('\u{f00c}', Color::Yellow),
-        "working" => ('\u{f110}', Color::Cyan),
-        "planning" => ('\u{f0ae}', DIM),
-        _ => ('\u{f419}', Color::Magenta),
+    let color = match text.split(' ').next().unwrap_or("") {
+        "waiting" | "question" | "review" => Color::Yellow,
+        "working" => Color::Cyan,
+        "planning" => DIM,
+        _ => Color::Magenta,
     };
-    Some((icon, color, text))
+    Some((color, text))
 }
 
 pub fn badge(text: String, color: Color) -> Span<'static> {
@@ -98,7 +96,7 @@ pub fn badge(text: String, color: Color) -> Span<'static> {
 }
 
 pub fn marker_badge(t: &Ticket) -> Vec<Span<'static>> {
-    marker(t).map(|(i, c, text)| badge(format!("{i} {text}"), c)).into_iter().collect()
+    marker(t).map(|(c, text)| badge(text, c)).into_iter().collect()
 }
 
 /// The icon and color of a CI or check state.
@@ -182,8 +180,8 @@ fn board(f: &mut Frame, app: &App, b: &Board, area: Rect) {
     let cols = Layout::horizontal(vec![Constraint::Ratio(1, b.stages.len().max(1) as u32); b.stages.len()]).spacing(1).split(area);
     for (i, stage) in b.stages.iter().enumerate() {
         let tickets = app.column(i);
-        let (icon, color) = stage_style(stage);
-        let title = Line::from(vec![Span::from(format!(" {icon} {stage} ")).fg(color).bold(), badge(tickets.len().to_string(), color)]);
+        let (_, color) = stage_style(stage);
+        let title = Line::from(vec![Span::from(format!(" {stage} ")).fg(color).bold(), badge(tickets.len().to_string(), color)]);
         let col = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(if i == app.col { color } else { DIM })).title(title);
         let inner = col.inner(cols[i]);
         f.render_widget(col, cols[i]);
