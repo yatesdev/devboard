@@ -145,7 +145,7 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
                     let (c, cc) = check_style(&i.ci);
                     spans.push(Span::from(format!("{c} ")).fg(cc));
                 }
-                if let Some(r) = review_span(&i.review).filter(|_| i.review != "APPROVED") {
+                if let Some(r) = review_span(&i.review) {
                     spans.push(Span::from(r.content.chars().next().unwrap_or(' ').to_string()).style(r.style));
                 }
                 spans.push(Span::from(format!(" +{}", i.additions)).fg(Color::Green));
