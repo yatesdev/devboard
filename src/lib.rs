@@ -4,6 +4,7 @@ pub mod app;
 pub mod adf;
 pub mod board;
 pub mod config;
+pub mod detail;
 pub mod edit;
 pub mod gh;
 pub mod local;

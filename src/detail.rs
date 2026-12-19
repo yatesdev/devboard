@@ -1,0 +1,200 @@
+//! The detail view: sidebar sections at the left, the selected item of the focused section at the right.
+use crate::app::{App, Fetch};
+use crate::model::{Extra, Link, Ticket};
+use crate::ui::{badge, iso_age, md, rounded, stage_style, DIM, FOCUS};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::{Color, Style, Stylize};
+use ratatui::text::{Line, Span};
+use ratatui::widgets::{List, ListState, Padding, Paragraph, Wrap};
+use ratatui::Frame;
+
+pub const SECTIONS: [(char, &str); 6] =
+    [('\u{f145}', "Ticket"), ('\u{f0ae}', "Plan"), ('\u{f126}', "Repos"), ('\u{f407}', "PRs"), ('\u{f0f3}', "Activity"), ('\u{f0c1}', "Links")];
+pub const ACTIVITY: usize = 4;
+const TABS: [&str; 2] = ["Activity", "Comments"];
+
+fn extra<'a>(app: &'a App, t: &Ticket) -> Option<&'a Extra> {
+    match app.extra.get(&t.key) {
+        Some(Fetch::Ready(x)) => Some(x),
+        _ => None,
+    }
+}
+
+fn links<'a>(app: &'a App, t: &Ticket) -> &'a [Link] {
+    extra(app, t).map_or(&[], |x| &x.links)
+}
+
+fn when(iso: &str) -> String {
+    iso_age(iso).map(crate::ui::age).unwrap_or_else(|| iso.chars().take(10).collect())
+}
+
+fn type_icon(t: &str) -> (char, Color) {
+    match t {
+        "Bug" => ('\u{f188}', Color::Red),
+        "Story" => ('\u{f02e}', Color::Green),
+        "Task" | "Sub-task" | "Subtask" => ('\u{f14a}', Color::Blue),
+        _ => ('\u{f005}', Color::Cyan),
+    }
+}
+
+fn priority_icon(p: &str) -> (char, Color) {
+    match p {
+        "Highest" | "Blocker" | "Critical" => ('\u{f062}', Color::Red),
+        "High" => ('\u{f062}', Color::Yellow),
+        "Low" | "Lowest" => ('\u{f063}', Color::Blue),
+        _ => ('\u{f068}', Color::Gray),
+    }
+}
+
+/// The fixed lines of the Ticket section.
+fn facts(app: &App, t: &Ticket) -> Vec<Line<'static>> {
+    let (icon, color) = stage_style(&t.stage);
+    let dim = |s: String| Span::from(s).fg(DIM);
+    let mut first = vec![Span::from(format!("{icon} {}", t.stage)).fg(color).bold()];
+    if let Some(m) = &t.marker {
+        first.push(Span::from("  "));
+        first.push(badge(m.trim_start_matches("● ").to_string(), if m.contains('●') { Color::Yellow } else { Color::Cyan }));
+    }
+    let mut lines = vec![Line::from(first)];
+    let mut kind = vec![];
+    if !t.issue_type.is_empty() {
+        let (i, c) = type_icon(&t.issue_type);
+        kind.extend([Span::from(format!("{i} {}", t.issue_type)).fg(c), Span::from("   ")]);
+    }
+    if !t.priority.is_empty() {
+        let (i, c) = priority_icon(&t.priority);
+        kind.push(Span::from(format!("{i} {}", t.priority)).fg(c));
+    }
+    if !kind.is_empty() {
+        lines.push(Line::from(kind));
+    }
+    let mut who = vec![Span::from(format!("\u{f007} {}", t.assignee)).fg(Color::Gray)];
+    match app.extra.get(&t.key) {
+        Some(Fetch::Ready(x)) if !x.updated.is_empty() => who.push(dim(format!("   \u{f017} {} ago", when(&x.updated)))),
+        Some(Fetch::Loading) => who.push(dim("   \u{f110}".into())),
+        _ => {}
+    }
+    lines.push(Line::from(who));
+    if let Some(p) = links(app, t).iter().find(|l| l.kind == "parent") {
+        lines.push(Line::from(vec![
+            Span::from(format!("\u{f0e8} {} ", p.key)).fg(Color::Magenta),
+            Span::from(p.summary.clone()).fg(Color::Gray),
+            dim(format!(" [{}]", p.status)),
+        ]));
+    }
+    lines
+}
+
+/// The selectable rows of section S.
+pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
+    match s {
+        3 => t
+            .prs
+            .iter()
+            .map(|p| Line::from(vec![Span::from(format!("#{} ", p.number)).fg(Color::Cyan), Span::from(p.repo.clone()), Span::from(format!("  {}", p.state)).fg(DIM)]))
+            .collect(),
+        ACTIVITY if app.sub == 1 => match extra(app, t) {
+            Some(x) => x
+                .comments
+                .iter()
+                .map(|c| Line::from(vec![Span::from(c.author.clone()).fg(Color::Cyan), Span::from(format!("  {}", when(&c.created))).fg(DIM)]))
+                .collect(),
+            _ => vec![],
+        },
+        5 => links(app, t)
+            .iter()
+            .map(|l| Line::from(vec![Span::from(format!("{:<14}", l.kind)).fg(DIM), Span::from(format!("{} ", l.key)).fg(Color::Magenta), Span::from(l.summary.clone())]))
+            .collect(),
+        _ => vec![],
+    }
+}
+
+fn plan_text(t: &Ticket) -> Option<String> {
+    std::fs::read_to_string(std::path::Path::new(t.ticket_dir.as_ref()?).join("PLAN.md")).ok()
+}
+
+/// The title and lines of the right panel for item ITEM of section S.
+fn main(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'static>>) {
+    let none = |s: &str| vec![Line::from(s.to_string()).fg(DIM)];
+    match s {
+        0 => ("Description".into(), if t.description.is_empty() { none("No description.") } else { md(&t.description) }),
+        1 => ("PLAN.md".into(), plan_text(t).map_or_else(|| none("No ticket folder. Press s to start the coordinator."), |p| md(&p))),
+        3 => match t.prs.get(item) {
+            Some(p) => (format!("{}#{}", p.repo, p.number), vec![Line::from(p.state.clone()), Line::from(p.url.clone()).fg(Color::Blue)]),
+            None => ("PRs".into(), none("No pull requests.")),
+        },
+        ACTIVITY if app.sub == 1 => match app.extra.get(&t.key) {
+            None | Some(Fetch::Loading) => ("Comments".into(), none("Loading comments…")),
+            Some(Fetch::Failed(e)) => ("Comments".into(), vec![Line::from(e.clone()).red()]),
+            Some(Fetch::Ready(x)) => match x.comments.get(item) {
+                Some(c) => (format!("{} · {}", c.author, c.created.chars().take(16).collect::<String>().replace('T', " ")), md(&c.body)),
+                None => ("Comments".into(), none("No comments.")),
+            },
+        },
+        5 => match links(app, t).get(item) {
+            Some(l) => (format!("{} {}", l.kind, l.key), vec![Line::from(l.summary.clone()).bold(), Line::from(l.status.clone()).fg(DIM)]),
+            None => ("Links".into(), none("No links.")),
+        },
+        _ => (SECTIONS[s].1.into(), none("Nothing here yet.")),
+    }
+}
+
+fn title(app: &App, s: usize, focused: bool, count: usize) -> Line<'static> {
+    let (icon, name) = SECTIONS[s];
+    let mut spans = vec![Span::from(format!(" [{}] {icon} ", s + 1)).fg(if focused { FOCUS } else { DIM })];
+    if s == ACTIVITY {
+        for (i, tab) in TABS.iter().enumerate() {
+            if i > 0 {
+                spans.push(Span::from(" │ ").fg(DIM));
+            }
+            let on = i == app.sub;
+            spans.push(if on { Span::from(tab.to_string()).fg(if focused { FOCUS } else { Color::Gray }).bold() } else { Span::from(tab.to_string()).fg(DIM) });
+        }
+    } else {
+        spans.push(Span::from(name.to_string()).bold().fg(if focused { FOCUS } else { Color::Gray }));
+    }
+    if count > 0 {
+        spans.push(Span::from(format!(" {count}")).fg(DIM));
+    }
+    spans.push(Span::from(" "));
+    Line::from(spans)
+}
+
+pub fn draw(f: &mut Frame, app: &App, t: &Ticket, area: Rect) {
+    let width = (area.width * 38 / 100).clamp(36.min(area.width), 60);
+    let [side, right] = Layout::horizontal([Constraint::Length(width), Constraint::Min(0)]).areas(area);
+    let facts = facts(app, t);
+    let all: Vec<Vec<Line>> = (0..SECTIONS.len()).map(|s| rows(app, t, s)).collect();
+    let mut heights: Vec<Constraint> = all
+        .iter()
+        .enumerate()
+        .map(|(s, r)| match s {
+            0 => Constraint::Length(facts.len() as u16 + 2),
+            _ if s == app.section => Constraint::Fill(1),
+            _ => Constraint::Length(r.len().clamp(1, 3) as u16 + 2),
+        })
+        .collect();
+    if app.section == 0 {
+        heights.push(Constraint::Fill(1));
+    }
+    let areas = Layout::vertical(heights).split(side);
+    for (s, r) in all.into_iter().enumerate() {
+        let focused = s == app.section;
+        let block = rounded(title(app, s, focused, r.len()), focused);
+        if s == 0 {
+            let (_, color) = stage_style(&t.stage);
+            let head = Line::from(Span::from(format!(" {} ", t.key)).fg(color).bold()).right_aligned();
+            f.render_widget(Paragraph::new(facts.clone()).block(block.title_top(head).padding(Padding::horizontal(1))), areas[s]);
+        } else if r.is_empty() {
+            f.render_widget(Paragraph::new(Line::from(" none").fg(DIM)).block(block), areas[s]);
+        } else {
+            let hl = if focused { Style::new().bg(Color::Blue).fg(Color::Black).bold() } else { Style::new() };
+            let mut state = ListState::default().with_selected(focused.then_some(app.item));
+            f.render_stateful_widget(List::new(r).block(block).highlight_style(hl), areas[s], &mut state);
+        }
+    }
+    let (name, lines) = main(app, t, app.section, app.item);
+    let block = rounded(Line::from(format!(" {name} ")).fg(Color::Gray).bold(), false).padding(Padding::horizontal(1));
+    let summary = Line::from(Span::from(format!(" {} ", t.summary)).fg(DIM)).right_aligned();
+    f.render_widget(Paragraph::new(lines).wrap(Wrap { trim: false }).scroll((app.scroll, 0)).block(block.title_top(summary)), right);
+}

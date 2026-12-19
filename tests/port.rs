@@ -34,6 +34,7 @@ fn issue(key: &str, status: &str, email: &str) -> Issue {
         assignee_email: Some(email.into()),
         assignee_name: Some(email.into()),
         description: None,
+        ..Default::default()
     }
 }
 
@@ -108,6 +109,7 @@ fn json_fields_match_the_mod_types() {
         prs: vec![], worktree: None, root: None, description: String::new(),
         actions: vec![Action::Link { id: "jira".into(), label: "Open in Jira".into(), href: "u".into() }],
         ticket_dir: None, marker: None,
+        ..Default::default()
     };
     let b = Board { stages: vec![], tickets: vec![t], hidden: 0, repos_dir: "/r".into(), repos: vec![] };
     let v = serde_json::to_value(&b).unwrap();

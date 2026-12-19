@@ -43,6 +43,7 @@ fn keys_need_a_ticket_folder() {
     let t = |dir: Option<&str>| Ticket {
         stage: "In Progress".into(), key: "A-1".into(), summary: "s".into(), assignee: "a".into(), url: "u".into(), prs: vec![],
         worktree: None, root: None, description: String::new(), actions: vec![], ticket_dir: dir.map(Into::into), marker: None,
+        ..Default::default()
     };
     let board = |dir| Board { stages: STAGES.iter().map(|s| s.to_string()).collect(), tickets: vec![t(dir)], hidden: 0, repos_dir: "/r".into(), repos: vec![] };
     let mut a = App { board: Some(board(None)), ..App::default() };

@@ -1,4 +1,4 @@
-use devboard::app::{App, Comments, Msg, Req};
+use devboard::app::{App, Fetch, Msg, Req};
 use devboard::model::*;
 use devboard::{acli, ui};
 use ratatui::backend::TestBackend;
@@ -19,6 +19,7 @@ fn ticket(stage: &str, key: &str) -> Ticket {
         actions: vec![],
         ticket_dir: None,
         marker: None,
+        ..Default::default()
     }
 }
 
@@ -36,7 +37,7 @@ fn app() -> App {
 }
 
 fn screen(app: &App) -> String {
-    let mut t = Terminal::new(TestBackend::new(120, 20)).unwrap();
+    let mut t = Terminal::new(TestBackend::new(120, 40)).unwrap();
     t.draw(|f| ui::draw(f, app)).unwrap();
     let buf = t.backend().buffer().clone();
     (0..buf.area.height)
@@ -58,20 +59,29 @@ fn ticket_view_and_comments_flow() {
     let mut a = app();
     assert_eq!(a.key(KeyCode::Char('l')), vec![]);
     assert_eq!(a.selected().unwrap().key, "A-2");
-    assert_eq!(a.key(KeyCode::Enter), vec![]);
+    assert_eq!(a.key(KeyCode::Enter), vec![Req::Extra("A-2".into())]);
+    assert!(matches!(a.extra.get("A-2"), Some(Fetch::Loading)));
     let s = screen(&a);
-    assert!(s.contains("A-2 summary of A-2") && s.contains("Goal") && s.contains("Do it"), "{s}");
-    assert_eq!(a.key(KeyCode::Tab), vec![Req::Comments("A-2".into())]);
-    assert!(matches!(a.comments.get("A-2"), Some(Comments::Loading)));
-    a.apply(Msg::Comments("A-2".into(), Ok(vec![CommentView { author: "Ann".into(), created: "2026-12-18T10:04:39.447-0500".into(), body: "looks **good**".into() }])));
+    assert!(s.contains("A-2") && s.contains("summary of A-2") && s.contains("Goal") && s.contains("Do it"), "{s}");
+    for want in ["[1]", "Ticket", "[2]", "Plan", "[3]", "Repos", "[4]", "PRs", "[5]", "Activity │ Comments", "[6]", "Links", "#7 api"] {
+        assert!(s.contains(want), "missing {want:?} in\n{s}");
+    }
+    assert_eq!(a.key(KeyCode::Char('5')), vec![]);
+    assert_eq!(a.key(KeyCode::Char(']')), vec![]);
+    let parent = Link { kind: "parent".into(), key: "P-1".into(), summary: "Epic".into(), status: "Open".into() };
+    let comment = CommentView { author: "Ann".into(), created: "2026-12-18T10:04:39.447-0500".into(), body: "looks **good**".into() };
+    a.apply(Msg::Extra("A-2".into(), Ok(Extra { comments: vec![comment], updated: "2026-12-18T10:04:39.447-0500".into(), links: vec![parent] })));
     let s = screen(&a);
     assert!(s.contains("Comments 1") && s.contains("Ann · 2026-12-18 10:04") && s.contains("looks good"), "{s}");
-    assert_eq!(a.key(KeyCode::Tab), vec![]);
-    assert!(screen(&a).contains("No ticket folder"), "Plan tab with no folder");
-    assert_eq!(a.key(KeyCode::Tab), vec![]);
-    assert_eq!(a.key(KeyCode::Tab), vec![], "comments load one time only");
+    assert_eq!(a.key(KeyCode::Char('2')), vec![]);
+    assert!(screen(&a).contains("No ticket folder"), "Plan section with no folder");
+    assert_eq!(a.key(KeyCode::Char('5')), vec![], "the view data loads one time only");
+    assert!(screen(&a).contains("P-1 Epic [Open]"), "parent in the Ticket section");
+    a.key(KeyCode::Char('6'));
+    let s = screen(&a);
+    assert!(s.contains("parent        P-1 Epic"), "Links section\n{s}");
     a.loading = true;
-    assert_eq!(a.key(KeyCode::Char('r')), vec![Req::Comments("A-2".into())], "no second board load while loading");
+    assert_eq!(a.key(KeyCode::Char('r')), vec![Req::Extra("A-2".into())], "no second board load while loading");
     a.key(KeyCode::Char('b'));
     assert!(!a.open && !a.quit);
     a.key(KeyCode::Char('b'));
@@ -83,10 +93,28 @@ fn ticket_view_and_comments_flow() {
 }
 
 #[test]
-fn acli_comments_parse() {
+fn acli_view_parse() {
     let out = r#"{"fields": {"comment": {"comments": [{"author": {"displayName": "Ann"}, "created": "2026-12-18T10:04:39.447-0500",
-        "body": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "hi"}]}]}}]}}}"#;
-    let c = acli::parse_comments(out).unwrap();
-    assert_eq!((c.len(), c[0].author.as_str(), c[0].created.len()), (1, "Ann", 28));
-    assert!(acli::parse_comments(r#"{"fields": {}}"#).unwrap().is_empty());
+        "body": {"type": "doc", "content": [{"type": "paragraph", "content": [{"type": "text", "text": "hi"}]}]}}]},
+        "updated": "2026-12-18T05:22:19.443-0500",
+        "parent": {"key": "P-1", "fields": {"summary": "Epic", "status": {"name": "Open"}}},
+        "issuelinks": [{"type": {"inward": "is blocked by", "outward": "blocks"}, "inwardIssue": {"key": "A-1", "fields": {"summary": "s", "status": {"name": "Done"}}}},
+                       {"type": {"inward": "relates to", "outward": "relates to"}, "outwardIssue": {"key": "A-3", "fields": {"summary": "t", "status": {"name": "To Do"}}}}],
+        "subtasks": [{"key": "A-4", "fields": {"summary": "u", "status": {"name": "Open"}}}]}}"#;
+    let x = acli::parse_extra(out).unwrap();
+    assert_eq!((x.comments.len(), x.comments[0].author.as_str(), x.updated.len()), (1, "Ann", 28));
+    let kinds: Vec<(&str, &str, &str)> = x.links.iter().map(|l| (l.kind.as_str(), l.key.as_str(), l.status.as_str())).collect();
+    assert_eq!(kinds, [("parent", "P-1", "Open"), ("is blocked by", "A-1", "Done"), ("relates to", "A-3", "To Do"), ("sub-task", "A-4", "Open")]);
+    let empty = acli::parse_extra(r#"{"fields": {}}"#).unwrap();
+    assert!(empty.comments.is_empty() && empty.links.is_empty());
+}
+
+#[test]
+fn iso_times_from_jira_and_github() {
+    let secs = |s: &str| ui::iso_age(s).unwrap().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs();
+    assert_eq!(secs("1970-01-02T00:00:00Z"), 86400);
+    assert_eq!(secs("2026-12-18T08:42:58Z"), 1797583378);
+    assert_eq!(secs("2026-12-18T03:42:58.443-0500"), 1797583378);
+    assert_eq!(secs("2026-12-18T09:42:58+01:00"), 1797583378);
+    assert!(ui::iso_age("bad").is_none());
 }

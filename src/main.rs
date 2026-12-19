@@ -16,8 +16,8 @@ fn main() {
         }
         Some("comments") => {
             let key = args.get(1).unwrap_or_else(|| fail(2, "usage: devboard comments KEY"));
-            let c = board::comments(&AcliTracker, key).unwrap_or_else(|e| fail(1, &e));
-            println!("{}", serde_json::to_string(&c).expect("comments serialize"));
+            let x = board::extra(&AcliTracker, key).unwrap_or_else(|e| fail(1, &e));
+            println!("{}", serde_json::to_string(&x.comments).expect("comments serialize"));
         }
         Some("--json") if has("--cached") => match std::fs::read_to_string(config::cache_path()) {
             Ok(text) => print!("{text}"),

@@ -18,6 +18,7 @@ fn t(key: &str, stage: &str) -> Ticket {
     Ticket {
         stage: stage.into(), key: key.into(), summary: "s".into(), assignee: "a".into(), url: format!("https://jira/{key}"),
         prs: vec![], worktree: None, root: None, description: String::new(), actions: vec![], ticket_dir: None, marker: None,
+        ..Default::default()
     }
 }
 

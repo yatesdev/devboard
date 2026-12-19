@@ -5,6 +5,7 @@ pub struct Me {
     pub site: String,
 }
 
+#[derive(Default)]
 pub struct Issue {
     pub key: String,
     pub summary: String,
@@ -12,15 +13,17 @@ pub struct Issue {
     pub assignee_email: Option<String>,
     pub assignee_name: Option<String>,
     pub description: Option<Value>,
+    pub priority: String,
+    pub issue_type: String,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct Author {
     pub login: String,
     pub human: bool,
 }
 
-#[derive(Clone)]
+#[derive(Clone, Default)]
 pub struct GhPr {
     pub title: String,
     pub branch: String,
@@ -38,10 +41,16 @@ pub struct Comment {
     pub body: Option<Value>,
 }
 
+pub struct RawExtra {
+    pub comments: Vec<Comment>,
+    pub updated: String,
+    pub links: Vec<crate::model::Link>,
+}
+
 pub trait Tracker {
     fn me(&self) -> Result<Me, String>;
     fn search(&self, jql: &str) -> Result<Vec<Issue>, String>;
-    fn comments(&self, key: &str) -> Result<Vec<Comment>, String>;
+    fn extra(&self, key: &str) -> Result<RawExtra, String>;
 }
 
 pub trait CodeHost {

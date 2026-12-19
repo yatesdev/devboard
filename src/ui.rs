@@ -1,11 +1,11 @@
-use crate::app::{App, Comments};
+use crate::app::App;
 use crate::model::{Board, Ticket};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
-use ratatui::widgets::{Block, BorderType, Padding, Paragraph, Tabs, Wrap};
+use ratatui::widgets::{Block, BorderType, Padding, Paragraph};
 use ratatui::Frame;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 pub const FOCUS: Color = Color::Green;
 pub const DIM: Color = Color::DarkGray;
@@ -19,6 +19,28 @@ pub fn age(at: SystemTime) -> String {
         3600..86400 => format!("{}h", s / 3600),
         _ => format!("{}d", s / 86400),
     }
+}
+
+/// Parses an ISO 8601 time with a `Z`, `+HH:MM`, or `+HHMM` zone, as Jira and GitHub give it.
+pub fn iso_age(s: &str) -> Option<SystemTime> {
+    let n = |a: usize, b: usize| s.get(a..b)?.parse::<i64>().ok();
+    let (y, m, d, hh, mm, ss) = (n(0, 4)?, n(5, 7)?, n(8, 10)?, n(11, 13)?, n(14, 16)?, n(17, 19)?);
+    let zone = s[19..].trim_start_matches(|c: char| c == '.' || c.is_ascii_digit());
+    let off = match zone.chars().next() {
+        Some(sign @ ('+' | '-')) => {
+            let z = zone[1..].replace(':', "");
+            let v = z.get(0..2)?.parse::<i64>().ok()? * 3600 + z.get(2..4)?.parse::<i64>().ok()? * 60;
+            if sign == '+' { v } else { -v }
+        }
+        _ => 0,
+    };
+    let (y2, m2) = if m <= 2 { (y - 1, m + 9) } else { (y, m - 3) };
+    let era = y2.div_euclid(400);
+    let yoe = y2 - era * 400;
+    let doy = (153 * m2 + 2) / 5 + d - 1;
+    let days = era * 146097 + yoe * 365 + yoe / 4 - yoe / 100 + doy - 719468;
+    let secs = days * 86400 + hh * 3600 + mm * 60 + ss - off;
+    Some(UNIX_EPOCH + Duration::from_secs(u64::try_from(secs).ok()?))
 }
 
 /// Returns styled lines: headings bold, fenced code dim, `**x**` bold.
@@ -103,8 +125,16 @@ pub fn rounded(title: Line<'static>, focused: bool) -> Block<'static> {
 }
 
 fn keybar(f: &mut Frame, app: &App, area: Rect) {
-    let mut keys: Vec<(&str, &str)> =
-        if app.open { vec![("tab", "tab"), ("j/k", "scroll"), ("b", "board")] } else { vec![("h/l", "column"), ("j/k", "card"), ("enter", "open")] };
+    let mut keys: Vec<(&str, &str)> = if app.open {
+        let mut k = vec![("1-6", "section"), ("j/k", "item"), ("J/K", "scroll")];
+        if app.section == crate::detail::ACTIVITY {
+            k.push(("[ ]", "tab"));
+        }
+        k.push(("b", "board"));
+        k
+    } else {
+        vec![("h/l", "column"), ("j/k", "card"), ("enter", "open")]
+    };
     for (k, n) in [("s", "start"), ("v", "review"), ("c", "coordinator"), ("o", "jira")] {
         if app.action(k.chars().next().unwrap_or(' ')).is_some() {
             keys.push((k, n));
@@ -171,70 +201,10 @@ fn board(f: &mut Frame, app: &App, b: &Board, area: Rect) {
     }
 }
 
-fn tab_titles(app: &App, t: &Ticket) -> Vec<String> {
-    let label = match app.comments.get(&t.key) {
-        Some(Comments::Ready(c)) => format!("Comments {}", c.len()),
-        _ => "Comments".into(),
-    };
-    vec!["Ticket".to_string(), label, "Plan".to_string()]
-}
-
-fn body_lines(app: &App, t: &Ticket) -> Vec<Line<'static>> {
-    let comments = app.comments.get(&t.key);
-    if app.tab == 0 {
-        md(if t.description.is_empty() { "No description." } else { &t.description })
-    } else if app.tab == 2 {
-        match t.ticket_dir.as_ref().and_then(|d| std::fs::read_to_string(std::path::Path::new(d).join("PLAN.md")).ok()) {
-            Some(plan) => md(&plan),
-            None => vec![Line::from("No ticket folder. The coordinator has not started.")],
-        }
-    } else {
-        match comments {
-            None | Some(Comments::Loading) => vec![Line::from("Loading comments…")],
-            Some(Comments::Failed(e)) => vec![Line::from(e.clone()).red()],
-            Some(Comments::Ready(c)) if c.is_empty() => vec![Line::from("No comments.")],
-            Some(Comments::Ready(c)) => c
-                .iter()
-                .flat_map(|c| {
-                    let when = c.created.chars().take(16).collect::<String>().replace('T', " ");
-                    std::iter::once(Line::from(format!("{} · {when}", c.author)).bold().cyan())
-                        .chain(md(&c.body))
-                        .chain(std::iter::once(Line::from("")))
-                })
-                .collect(),
-        }
-    }
-}
-
-fn ticket(f: &mut Frame, app: &App, t: &Ticket, area: Rect) {
-    let (icon, color) = stage_style(&t.stage);
-    let title = Line::from(vec![Span::from(format!(" {} ", t.key)).fg(color).bold(), Span::from(format!("{} ", t.summary))]);
-    let block = rounded(title, true).padding(Padding::horizontal(1));
-    let inner = block.inner(area);
-    f.render_widget(block, area);
-    let mut head = vec![Line::from(
-        [vec![Span::from(format!("{icon} {}", t.stage)).fg(color), Span::from(format!("  \u{f007} {}  ", t.assignee)).fg(Color::Gray)], marker_badge(t)].concat(),
-    )];
-    if !t.prs.is_empty() {
-        head.push(Line::from(pr_spans(t)));
-    }
-    let [h, tabs, body] = Layout::vertical([Constraint::Length(head.len() as u16 + 1), Constraint::Length(2), Constraint::Min(0)]).areas(inner);
-    f.render_widget(Paragraph::new(head), h);
-    f.render_widget(
-        Tabs::new(tab_titles(app, t))
-            .select(app.tab)
-            .style(Style::new().fg(Color::Gray))
-            .highlight_style(Style::new().fg(FOCUS).bold().underlined())
-            .divider(Span::from("│").fg(DIM)),
-        tabs,
-    );
-    f.render_widget(Paragraph::new(body_lines(app, t)).wrap(Wrap { trim: false }).scroll((app.scroll, 0)), body);
-}
-
 pub fn draw(f: &mut Frame, app: &App) {
     let [main, foot] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(f.area());
     match (&app.board, app.selected()) {
-        (_, Some(t)) if app.open => ticket(f, app, t, main),
+        (_, Some(t)) if app.open => crate::detail::draw(f, app, t, main),
         (Some(b), _) => board(f, app, b, main),
         (None, _) => f.render_widget(Paragraph::new(if app.loading { "Loading…" } else { "No board. Press r." }), main),
     }

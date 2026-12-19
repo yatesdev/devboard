@@ -1,6 +1,6 @@
 use crate::adf;
 use crate::config::{expand, Config};
-use crate::model::{Action, Board, CommentView, Pr, Ticket, STAGES};
+use crate::model::{Action, Board, CommentView, Extra, Pr, Ticket, STAGES};
 use crate::source::{CodeHost, GhPr, Issue, Tracker};
 use std::path::Path;
 
@@ -85,6 +85,8 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
                 url,
                 ticket_dir: None,
                 marker: None,
+                priority: i.priority.clone(),
+                issue_type: i.issue_type.clone(),
             })
         })
         .collect();
@@ -135,12 +137,13 @@ pub fn local(b: &mut Board, cfg: &Config, briefs: &Path, panes: &[crate::local::
     }
 }
 
-pub fn comments(tracker: &dyn Tracker, key: &str) -> Result<Vec<CommentView>, String> {
-    Ok(tracker
-        .comments(key)?
-        .into_iter()
-        .map(|c| CommentView { author: c.author, created: c.created, body: adf::markdown(c.body.as_ref()) })
-        .collect())
+pub fn extra(tracker: &dyn Tracker, key: &str) -> Result<Extra, String> {
+    let raw = tracker.extra(key)?;
+    Ok(Extra {
+        comments: raw.comments.into_iter().map(|c| CommentView { author: c.author, created: c.created, body: adf::markdown(c.body.as_ref()) }).collect(),
+        updated: raw.updated,
+        links: raw.links,
+    })
 }
 
 pub fn save(b: &Board) -> Result<(), String> {

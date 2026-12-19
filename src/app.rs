@@ -2,7 +2,7 @@ use crate::acli::AcliTracker;
 use crate::board;
 use crate::config::Config;
 use crate::gh::GhCodeHost;
-use crate::model::{Action, Board, CommentView, Ticket};
+use crate::model::{Action, Board, Extra, Ticket};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
@@ -11,16 +11,17 @@ use std::time::{Duration, Instant, SystemTime};
 const REFRESH: Duration = Duration::from_secs(300);
 const LOCAL: Duration = Duration::from_secs(5);
 
-pub enum Comments {
+/// The `workitem view` data of one ticket, loaded when its detail view opens.
+pub enum Fetch {
     Loading,
-    Ready(Vec<CommentView>),
+    Ready(Extra),
     Failed(String),
 }
 
 #[derive(PartialEq, Debug)]
 pub enum Req {
     Board,
-    Comments(String),
+    Extra(String),
     Act(Action),
     Edit(String, String),
     Hunk(String),
@@ -28,7 +29,7 @@ pub enum Req {
 
 pub enum Msg {
     Board(Result<Board, String>),
-    Comments(String, Result<Vec<CommentView>, String>),
+    Extra(String, Result<Extra, String>),
 }
 
 #[derive(Default)]
@@ -41,9 +42,12 @@ pub struct App {
     pub col: usize,
     pub row: usize,
     pub open: bool,
-    pub tab: usize,
+    /// The focused detail section, its selected row, and the section tab (only Activity has 2).
+    pub section: usize,
+    pub item: usize,
+    pub sub: usize,
     pub scroll: u16,
-    pub comments: HashMap<String, Comments>,
+    pub extra: HashMap<String, Fetch>,
     pub quit: bool,
     /// The last snapshot for notifications. The first network load sets it, so a start sends no old events.
     pub seen: Option<crate::notify::Snapshot>,
@@ -61,14 +65,23 @@ impl App {
         self.column(self.col).get(self.row).copied()
     }
 
-    fn want_comments(&mut self) -> Vec<Req> {
+    fn want_extra(&mut self) -> Vec<Req> {
         match self.selected().map(|t| t.key.clone()) {
-            Some(key) if self.open && self.tab == 1 && !self.comments.contains_key(&key) => {
-                self.comments.insert(key.clone(), Comments::Loading);
-                vec![Req::Comments(key)]
+            Some(key) if self.open && !self.extra.contains_key(&key) => {
+                self.extra.insert(key.clone(), Fetch::Loading);
+                vec![Req::Extra(key)]
             }
             _ => vec![],
         }
+    }
+
+    fn rows(&self) -> usize {
+        self.selected().map_or(0, |t| crate::detail::rows(self, t, self.section).len())
+    }
+
+    fn go(&mut self, section: usize) -> Vec<Req> {
+        (self.section, self.item, self.scroll) = (section, 0, 0);
+        self.want_extra()
     }
 
     /// Returns the action that KEY runs on the selected ticket: `s` start, `v` review, `c` coordinator, `o` Jira.
@@ -108,26 +121,35 @@ impl App {
                 };
             }
             KeyCode::Char('r') => {
-                self.comments.clear();
+                self.extra.clear();
                 let mut reqs = if self.loading { vec![] } else { vec![Req::Board] };
                 self.loading = true;
-                reqs.extend(self.want_comments());
+                reqs.extend(self.want_extra());
                 return reqs;
             }
             KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('b') if self.open => self.open = false,
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
             KeyCode::Enter | KeyCode::Char('b') if !self.open && self.selected().is_some() => {
                 self.open = true;
-                self.scroll = 0;
-                return self.want_comments();
+                return self.go(self.section);
             }
-            KeyCode::Tab | KeyCode::BackTab if self.open => {
-                self.tab = if code == KeyCode::Tab { (self.tab + 1) % 3 } else { (self.tab + 2) % 3 };
-                self.scroll = 0;
-                return self.want_comments();
+            KeyCode::Char(d @ '1'..='6') if self.open => return self.go(d as usize - '1' as usize),
+            KeyCode::Tab if self.open => return self.go((self.section + 1) % crate::detail::SECTIONS.len()),
+            KeyCode::BackTab if self.open => return self.go((self.section + crate::detail::SECTIONS.len() - 1) % crate::detail::SECTIONS.len()),
+            KeyCode::Char('[' | ']') if self.open && self.section == crate::detail::ACTIVITY => {
+                self.sub ^= 1;
+                return self.go(self.section);
             }
-            KeyCode::Char('j') | KeyCode::Down if self.open => self.scroll = self.scroll.saturating_add(1),
-            KeyCode::Char('k') | KeyCode::Up if self.open => self.scroll = self.scroll.saturating_sub(1),
+            KeyCode::Char('j') | KeyCode::Down if self.open => {
+                self.item = (self.item + 1).min(self.rows().saturating_sub(1));
+                self.scroll = 0;
+            }
+            KeyCode::Char('k') | KeyCode::Up if self.open => {
+                self.item = self.item.saturating_sub(1);
+                self.scroll = 0;
+            }
+            KeyCode::Char('J') | KeyCode::PageDown if self.open => self.scroll = self.scroll.saturating_add(if code == KeyCode::PageDown { 10 } else { 1 }),
+            KeyCode::Char('K') | KeyCode::PageUp if self.open => self.scroll = self.scroll.saturating_sub(if code == KeyCode::PageUp { 10 } else { 1 }),
             KeyCode::Char('j') | KeyCode::Down => self.row = (self.row + 1).min(self.column(self.col).len().saturating_sub(1)),
             KeyCode::Char('k') | KeyCode::Up => self.row = self.row.saturating_sub(1),
             KeyCode::Char('l') | KeyCode::Right if !self.open => {
@@ -169,12 +191,12 @@ impl App {
                 self.loading = false;
                 self.error = Some(e);
             }
-            Msg::Comments(key, Ok(c)) => {
-                self.comments.insert(key, Comments::Ready(c));
+            Msg::Extra(key, Ok(x)) => {
+                self.extra.insert(key, Fetch::Ready(x));
             }
-            Msg::Comments(key, Err(e)) => {
+            Msg::Extra(key, Err(e)) => {
                 self.error = Some(e.clone());
-                self.comments.insert(key, Comments::Failed(e));
+                self.extra.insert(key, Fetch::Failed(e));
             }
         }
     }
@@ -190,9 +212,9 @@ fn spawn(req: Req, cfg: &Config, tx: &Sender<Msg>) {
                     let _ = board::save(b);
                 }))
             }
-            Req::Comments(key) => {
-                let c = board::comments(&AcliTracker, &key);
-                Msg::Comments(key, c)
+            Req::Extra(key) => {
+                let x = board::extra(&AcliTracker, &key);
+                Msg::Extra(key, x)
             }
             Req::Act(_) | Req::Edit(..) | Req::Hunk(_) => return,
         };

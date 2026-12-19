@@ -12,7 +12,7 @@ pub struct Board {
     pub repos: Vec<String>,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Ticket {
     pub stage: String,
@@ -29,9 +29,22 @@ pub struct Ticket {
     pub ticket_dir: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub marker: Option<String>,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub priority: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub issue_type: String,
 }
 
-#[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
+/// A related Jira ticket. KIND is `parent`, `sub-task`, or the link name, for example `blocks` or `is blocked by`.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
+pub struct Link {
+    pub kind: String,
+    pub key: String,
+    pub summary: String,
+    pub status: String,
+}
+
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]
 pub struct Pr {
     pub repo: String,
     pub number: u64,
@@ -67,6 +80,14 @@ impl Action {
             Action::Prompt { label, .. } | Action::Focus { label, .. } | Action::Note { label, .. } => label,
         }
     }
+}
+
+/// The ticket data that only `workitem view` gives: comments, the last update, and the related tickets.
+#[derive(Serialize, Debug, Clone, PartialEq, Default)]
+pub struct Extra {
+    pub comments: Vec<CommentView>,
+    pub updated: String,
+    pub links: Vec<Link>,
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]
