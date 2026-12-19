@@ -20,14 +20,14 @@ Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (
 2. [x] Board TUI: stage columns, cards, refresh, cache age, ticket view with `Ticket` and `Comments` tabs, `devboard comments KEY`
 3. [x] Coordinator state: briefs, ticket folder, `PLAN.md` and `inbox.md` parse, `herdr agent list`, markers, `Plan` tab
 4. [x] Actions: `s`, `v`, `c`, `o`, `devboard act`, and `coordinate.sh` in dev-flow `bin/`
-5. [>] Plan edits: `e` and `h`, and the dev-flow `PLAN.md` write rule and `plan-edited` step
-6. [ ] Notifications: `● waiting`, new review request, new PR feedback
+5. [x] Plan edits: `e` and `h`, and the dev-flow `PLAN.md` write rule and `plan-edited` step
+6. [>] Notifications: `● waiting`, new review request, new PR feedback
 7. [ ] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
 
 # Handoff
 <!-- open gaps only, max 5 bullets. Rewrite at each slice close. -->
-- The dev-flow changes are on claude-dev-flow branch `worktree-devboard-design` (spec, `install-hunk.sh` copies `coordinate.sh`, version 0.4.5).
-- Slice 4 left: `bin/coordinate.sh` is not installed until a dev-flow run with the new `install-hunk.sh`. Live actions were tested as dry runs only.
-- `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it.
-- `● waiting` was tested on fixtures only. The TUI was tested in a narrow pane only.
+- The dev-flow changes are on claude-dev-flow branch `worktree-devboard-design` (spec, `coordinate.sh` in `bin/`, `plan-edited` step, version 0.4.6).
+- Slice 5 left: the `plan-edited` step was not run live in a coordinator. `e` was tested live with no change only. A save was tested on fixtures.
+- Live actions (`s`, `v`, `c`) were tested as dry runs only. `bin/coordinate.sh` installs at the next dev-flow run.
+- `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it. `● waiting` was tested on fixtures only.
 - Unverified: what `acli` prints for zero results. Empty output is read as `[]`.

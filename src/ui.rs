@@ -60,6 +60,7 @@ fn status(app: &App) -> Line<'static> {
         .iter()
         .filter(|(k, _)| app.action(*k).is_some())
         .map(|(k, n)| format!("{k} {n}"))
+        .chain(app.selected().filter(|t| t.ticket_dir.is_some()).map(|_| if app.open { "e edit · h hunk" } else { "e edit" }.to_string()))
         .collect();
     let nav = if app.open { "tab switch · j/k scroll" } else { "h/l column · j/k card · enter open" };
     let back = if app.open { "q back" } else { "q quit" };

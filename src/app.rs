@@ -22,6 +22,8 @@ pub enum Req {
     Board,
     Comments(String),
     Act(Action),
+    Edit(String, String),
+    Hunk(String),
 }
 
 pub enum Msg {
@@ -82,6 +84,17 @@ impl App {
     pub fn key(&mut self, code: KeyCode) -> Vec<Req> {
         self.notice = None;
         match code {
+            KeyCode::Char(c @ ('e' | 'h')) if c == 'e' || self.open => {
+                let Some(t) = self.selected() else { return vec![] };
+                return match (&t.ticket_dir, c) {
+                    (Some(d), 'e') => vec![Req::Edit(d.clone(), t.key.clone())],
+                    (Some(d), _) => vec![Req::Hunk(d.clone())],
+                    (None, _) => {
+                        self.error = Some(format!("{} has no ticket folder. Press s to start the coordinator", t.key));
+                        vec![]
+                    }
+                };
+            }
             KeyCode::Char(c @ ('s' | 'v' | 'c' | 'o')) => {
                 return match self.action(c) {
                     Some(a) => vec![Req::Act(a.clone())],
@@ -165,7 +178,7 @@ fn spawn(req: Req, cfg: &Config, tx: &Sender<Msg>) {
                 let c = board::comments(&AcliTracker, &key);
                 Msg::Comments(key, c)
             }
-            Req::Act(_) => return,
+            Req::Act(_) | Req::Edit(..) | Req::Hunk(_) => return,
         };
         let _ = tx.send(msg);
     });
@@ -192,6 +205,29 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                 && k.kind == KeyEventKind::Press
             {
                 for req in app.key(k.code) {
+                    if let Req::Edit(dir, key) = &req {
+                        ratatui::restore();
+                        let res = crate::edit::edit(std::path::Path::new(dir), key, &crate::edit::editor());
+                        terminal = ratatui::init();
+                        match res {
+                            Ok(crate::edit::Edit::Unchanged) => app.notice = Some("PLAN.md unchanged".into()),
+                            Ok(crate::edit::Edit::Conflict(p)) => {
+                                app.error = Some(format!("PLAN.md changed while you edited. Your text is in {}", p.display()))
+                            }
+                            Ok(crate::edit::Edit::Saved) => match crate::actions::run(&crate::actions::edited_prompt(dir, key)) {
+                                Ok(()) => app.notice = Some("PLAN.md saved. The coordinator got the change".into()),
+                                Err(e) => app.error = Some(format!("PLAN.md saved, but the prompt failed: {e}")),
+                            },
+                            Err(e) => app.error = Some(e),
+                        }
+                        continue;
+                    }
+                    if let Req::Hunk(dir) = &req {
+                        if let Err(e) = crate::actions::run(&crate::actions::hunk(dir)) {
+                            app.error = Some(e);
+                        }
+                        continue;
+                    }
                     if let Req::Act(a) = &req {
                         match crate::actions::plan(a, &cfg, &crate::local::panes()).and_then(|v| crate::actions::run(&v)) {
                             Ok(()) => app.notice = Some(format!("{}: done", a.label())),

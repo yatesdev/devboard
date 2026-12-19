@@ -100,6 +100,17 @@ pub fn plan(action: &Action, cfg: &Config, panes: &[Pane]) -> Result<Vec<Vec<Str
     })
 }
 
+pub const EMPTY_TREE: &str = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+
+pub fn edited_prompt(dir: &str, key: &str) -> Vec<Vec<String>> {
+    vec![sh("prompt.sh", &[s(dir), format!("/dev-flow-coordinate {key} plan-edited")])]
+}
+
+/// Opens the full plan as new lines (a diff from the empty tree), so each line takes a comment at all stages.
+pub fn hunk(dir: &str) -> Vec<Vec<String>> {
+    vec![sh("mux-herdr.sh", &[s("split"), s(dir), format!("hunk diff {EMPTY_TREE} --watch -- PLAN.md")])]
+}
+
 fn root(args: &str) -> &str {
     args.split_once(" root=").map_or("", |(_, r)| r)
 }
