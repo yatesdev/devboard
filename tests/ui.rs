@@ -118,3 +118,19 @@ fn iso_times_from_jira_and_github() {
     assert_eq!(secs("2026-12-18T09:42:58+01:00"), 1797583378);
     assert!(ui::iso_age("bad").is_none());
 }
+
+#[test]
+fn plan_section_shows_slices_and_progress() {
+    let dir = std::env::temp_dir().join(format!("devboard-ui-plan-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("PLAN.md"), "# Goal\ng\n\n# Repos\n- [pr] /r/api | b | /w | /b | x\n\n# Slices\n1. [ ] api: first\n2. [ ] web: second\n").unwrap();
+    let mut a = app();
+    a.board.as_mut().unwrap().tickets[0].ticket_dir = Some(dir.to_string_lossy().into());
+    a.key(KeyCode::Enter);
+    a.key(KeyCode::Char('2'));
+    let s = screen(&a);
+    for want in ["█████░░░░░ 1/2", "pr", "1 api: first", "2 web: second", "PLAN.md"] {
+        assert!(s.contains(want), "missing {want:?} in\n{s}");
+    }
+    std::fs::remove_dir_all(&dir).unwrap();
+}

@@ -1,5 +1,6 @@
 //! The detail view: sidebar sections at the left, the selected item of the focused section at the right.
 use crate::app::{App, Fetch};
+use crate::local::{parse_plan, parse_slices, slice_state, RepoLine, Slice};
 use crate::model::{Extra, Link, Ticket};
 use crate::ui::{badge, iso_age, md, rounded, stage_style, DIM, FOCUS};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -88,6 +89,17 @@ fn facts(app: &App, t: &Ticket) -> Vec<Line<'static>> {
 /// The selectable rows of section S.
 pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
     match s {
+        1 => plan(t).map_or_else(Vec::new, |p| {
+            p.slices
+                .iter()
+                .enumerate()
+                .map(|(n, s)| {
+                    let state = slice_state(s, &p.repos);
+                    let (icon, color) = state_style(&state);
+                    Line::from(vec![Span::from(format!("{icon} {:<8}", state)).fg(color), Span::from(format!("{} ", n + 1)).fg(DIM), Span::from(s.text.clone())])
+                })
+                .collect()
+        }),
         3 => t
             .prs
             .iter()
@@ -109,16 +121,62 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
     }
 }
 
-fn plan_text(t: &Ticket) -> Option<String> {
-    std::fs::read_to_string(std::path::Path::new(t.ticket_dir.as_ref()?).join("PLAN.md")).ok()
+struct Plan {
+    text: String,
+    repos: Vec<RepoLine>,
+    slices: Vec<Slice>,
 }
 
-/// The title and lines of the right panel for item ITEM of section S.
+fn plan(t: &Ticket) -> Option<Plan> {
+    let text = std::fs::read_to_string(std::path::Path::new(t.ticket_dir.as_ref()?).join("PLAN.md")).ok()?;
+    let (repos, _) = parse_plan(&text);
+    let slices = parse_slices(&text);
+    Some(Plan { text, repos, slices })
+}
+
+fn is_done(state: &str) -> bool {
+    matches!(state, "done" | "pr" | "merged")
+}
+
+/// The icon and color of a plan or repo state.
+pub fn state_style(state: &str) -> (char, Color) {
+    match state {
+        s if is_done(s) => ('\u{f00c}', Color::Green),
+        "working" => ('\u{f04b}', Color::Cyan),
+        "review" => ('\u{f192}', Color::Yellow),
+        "question" => ('\u{f128}', Color::Yellow),
+        _ => ('\u{f10c}', DIM),
+    }
+}
+
+fn progress(p: &Plan) -> Vec<Span<'static>> {
+    let total = p.slices.len();
+    let done = p.slices.iter().filter(|s| is_done(&slice_state(s, &p.repos))).count();
+    let fill = (done * 10).checked_div(total).unwrap_or(0);
+    vec![
+        Span::from(" "),
+        Span::from("█".repeat(fill)).fg(Color::Green),
+        Span::from("░".repeat(10 - fill)).fg(DIM),
+        Span::from(format!(" {done}/{total}")).fg(DIM),
+    ]
+}
+
+/// The title and lines of the right panel for item ITEM of section S. For a slice, the panel starts at its line.
 fn main(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'static>>) {
+    let (name, lines) = panel(app, t, s, item);
+    let Some(p) = plan(t).filter(|_| s == 1) else { return (name, lines) };
+    let Some(from) = p.slices.get(item).map(|sel| sel.line) else { return (name, lines) };
+    let to = from + 1 + p.text.lines().skip(from + 1).take_while(|l| l.starts_with(' ')).count();
+    let hl = Style::new().bg(Color::Indexed(236));
+    let lines = lines.into_iter().enumerate().skip(from).map(|(i, l)| if i < to { l.patch_style(hl) } else { l }).collect();
+    (format!("{name} · slice {}", item + 1), lines)
+}
+
+fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'static>>) {
     let none = |s: &str| vec![Line::from(s.to_string()).fg(DIM)];
     match s {
         0 => ("Description".into(), if t.description.is_empty() { none("No description.") } else { md(&t.description) }),
-        1 => ("PLAN.md".into(), plan_text(t).map_or_else(|| none("No ticket folder. Press s to start the coordinator."), |p| md(&p))),
+        1 => ("PLAN.md".into(), plan(t).map_or_else(|| none("No ticket folder. Press s to start the coordinator."), |p| md(&p.text))),
         3 => match t.prs.get(item) {
             Some(p) => (format!("{}#{}", p.repo, p.number), vec![Line::from(p.state.clone()), Line::from(p.url.clone()).fg(Color::Blue)]),
             None => ("PRs".into(), none("No pull requests.")),
@@ -139,7 +197,7 @@ fn main(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'stat
     }
 }
 
-fn title(app: &App, s: usize, focused: bool, count: usize) -> Line<'static> {
+fn title(app: &App, t: &Ticket, s: usize, focused: bool, count: usize) -> Line<'static> {
     let (icon, name) = SECTIONS[s];
     let mut spans = vec![Span::from(format!(" [{}] {icon} ", s + 1)).fg(if focused { FOCUS } else { DIM })];
     if s == ACTIVITY {
@@ -153,8 +211,10 @@ fn title(app: &App, s: usize, focused: bool, count: usize) -> Line<'static> {
     } else {
         spans.push(Span::from(name.to_string()).bold().fg(if focused { FOCUS } else { Color::Gray }));
     }
-    if count > 0 {
-        spans.push(Span::from(format!(" {count}")).fg(DIM));
+    match plan(t).filter(|p| s == 1 && !p.slices.is_empty()) {
+        Some(p) => spans.extend(progress(&p)),
+        None if count > 0 => spans.push(Span::from(format!(" {count}")).fg(DIM)),
+        None => {}
     }
     spans.push(Span::from(" "));
     Line::from(spans)
@@ -180,7 +240,7 @@ pub fn draw(f: &mut Frame, app: &App, t: &Ticket, area: Rect) {
     let areas = Layout::vertical(heights).split(side);
     for (s, r) in all.into_iter().enumerate() {
         let focused = s == app.section;
-        let block = rounded(title(app, s, focused, r.len()), focused);
+        let block = rounded(title(app, t, s, focused, r.len()), focused);
         if s == 0 {
             let (_, color) = stage_style(&t.stage);
             let head = Line::from(Span::from(format!(" {} ", t.key)).fg(color).bold()).right_aligned();

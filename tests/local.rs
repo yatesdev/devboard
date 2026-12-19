@@ -65,3 +65,14 @@ fn briefs_and_ticket_folder() {
     assert_eq!(ticket_state(&tmp.join("tickets"), "A-6", &[]), None);
     fs::remove_dir_all(&tmp).unwrap();
 }
+
+#[test]
+fn slices_and_their_state() {
+    let plan = "# Repos\n- [pr] /r/api | b | /w | /b | x\n- [working] /r/web | b | /w | /b | x\n\n# Slices\n1. [ ] /r/api: first\n   - detail\n2. [ ] web: second\n3. [x] other: third\n4. [ ] docs: fourth\n\n# Handoff\n1. [ ] not a slice\n";
+    let (repos, _) = parse_plan(plan);
+    let s = parse_slices(plan);
+    assert_eq!(s.iter().map(|s| (s.mark, s.line)).collect::<Vec<_>>(), [(' ', 5), (' ', 7), ('x', 8), (' ', 9)]);
+    assert_eq!(s[1].text, "web: second");
+    let states: Vec<String> = s.iter().map(|s| slice_state(s, &repos)).collect();
+    assert_eq!(states, ["pr", "working", "done", ""]);
+}

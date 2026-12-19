@@ -55,6 +55,44 @@ pub fn parse_plan(text: &str) -> (Vec<RepoLine>, usize) {
     (repos, read)
 }
 
+#[derive(Debug, PartialEq)]
+pub struct Slice {
+    pub mark: char,
+    pub text: String,
+    /// The 0-based line of the slice in PLAN.md.
+    pub line: usize,
+}
+
+/// Returns the `N. [m] text` lines under `# Slices`.
+pub fn parse_slices(text: &str) -> Vec<Slice> {
+    let mut section = "";
+    let mut out = vec![];
+    for (line, l) in text.lines().enumerate() {
+        if let Some(h) = l.strip_prefix("# ") {
+            section = h.trim();
+        } else if section == "Slices"
+            && let Some((n, rest)) = l.split_once(". [")
+            && n.chars().all(|c| c.is_ascii_digit())
+            && let Some((mark, text)) = rest.split_once(']')
+        {
+            out.push(Slice { mark: mark.chars().next().unwrap_or(' '), text: text.trim().into(), line });
+        }
+    }
+    out
+}
+
+/// Returns the state of a slice: `done` for `[x]`, else the state of the repo that its text starts with.
+pub fn slice_state(s: &Slice, repos: &[RepoLine]) -> String {
+    if s.mark == 'x' {
+        return "done".into();
+    }
+    repos
+        .iter()
+        .find(|r| s.text.starts_with(&r.repo) || s.text.starts_with(&format!("{}:", base(&r.repo))))
+        .map(|r| r.state.clone())
+        .unwrap_or_default()
+}
+
 /// Returns (repo, type) of each inbox line after line READ.
 pub fn unread(inbox: &str, read: usize) -> Vec<(String, String)> {
     inbox
