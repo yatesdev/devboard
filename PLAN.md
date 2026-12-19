@@ -18,8 +18,8 @@ Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (
 <!-- [x] done, [>] current, [ ] open. Add as Na after N, do not renumber. -->
 1. [x] Text mode load: `devboard --json` from `acli` and `gh` through the traits, and the cache
 2. [x] Board TUI: stage columns, cards, refresh, cache age, ticket view with `Ticket` and `Comments` tabs, `devboard comments KEY`
-3. [>] Coordinator state: briefs, ticket folder, `PLAN.md` and `inbox.md` parse, `herdr agent list`, markers, `Plan` tab
-4. [ ] Actions: `s`, `v`, `c`, `o`, `devboard act`, and `coordinate.sh` in dev-flow `bin/`
+3. [x] Coordinator state: briefs, ticket folder, `PLAN.md` and `inbox.md` parse, `herdr agent list`, markers, `Plan` tab
+4. [>] Actions: `s`, `v`, `c`, `o`, `devboard act`, and `coordinate.sh` in dev-flow `bin/`
 5. [ ] Plan edits: `e` and `h`, and the dev-flow `PLAN.md` write rule and `plan-edited` step
 6. [ ] Notifications: `● waiting`, new review request, new PR feedback
 7. [ ] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
@@ -27,7 +27,7 @@ Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (
 # Handoff
 <!-- open gaps only, max 5 bullets. Rewrite at each slice close. -->
 - The design spec is on the claude-dev-flow branch `worktree-devboard-design`, not on `main`.
-- Slice 2 left: no `Plan` tab, `worktree`/`root` null, no `ticketDir`/`marker` (slice 3). No action keys (slice 4).
-- The live TUI was tested in a narrow herdr pane only. Card text is clipped, not wrapped.
-- No live ticket with comments was on the board. Comment render was tested on a fixture and with `devboard comments UI-2245`.
+- Slice 3 left: no action keys (slice 4). `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it.
+- `● waiting` was tested on fixtures only. No coordinator was idle at stop 8 or 11 during the live test.
+- Comment render was tested on a fixture and with `devboard comments UI-2245`. The TUI was tested in a narrow pane only.
 - Unverified: what `acli` prints for zero results. Empty output is read as `[]`.

@@ -17,6 +17,8 @@ fn ticket(stage: &str, key: &str) -> Ticket {
         root: None,
         description: "# Goal\n\nDo **it**".into(),
         actions: vec![],
+        ticket_dir: None,
+        marker: None,
     }
 }
 
@@ -64,6 +66,8 @@ fn ticket_view_and_comments_flow() {
     a.apply(Msg::Comments("A-2".into(), Ok(vec![CommentView { author: "Ann".into(), created: "2026-12-18T10:04:39.447-0500".into(), body: "looks **good**".into() }])));
     let s = screen(&a);
     assert!(s.contains("Comments 1") && s.contains("Ann · 2026-12-18 10:04") && s.contains("looks good"), "{s}");
+    assert_eq!(a.key(KeyCode::Tab), vec![]);
+    assert!(screen(&a).contains("No ticket folder"), "Plan tab with no folder");
     assert_eq!(a.key(KeyCode::Tab), vec![]);
     assert_eq!(a.key(KeyCode::Tab), vec![], "comments load one time only");
     a.loading = true;

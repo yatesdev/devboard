@@ -9,6 +9,7 @@ use std::sync::mpsc::{channel, Sender};
 use std::time::{Duration, Instant, SystemTime};
 
 const REFRESH: Duration = Duration::from_secs(300);
+const LOCAL: Duration = Duration::from_secs(5);
 
 pub enum Comments {
     Loading,
@@ -80,7 +81,7 @@ impl App {
                 return self.want_comments();
             }
             KeyCode::Tab | KeyCode::BackTab if self.open => {
-                self.tab = 1 - self.tab;
+                self.tab = if code == KeyCode::Tab { (self.tab + 1) % 3 } else { (self.tab + 2) % 3 };
                 self.scroll = 0;
                 return self.want_comments();
             }
@@ -154,6 +155,8 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
     let mut terminal = ratatui::init();
     let result = (|| {
         let mut last = Instant::now();
+        let mut last_local = Instant::now();
+        let briefs = crate::local::briefs_dir();
         app.loading = true;
         spawn(Req::Board, &cfg, &tx);
         while !app.quit {
@@ -171,6 +174,12 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
             }
             while let Ok(msg) = rx.try_recv() {
                 app.apply(msg);
+            }
+            if last_local.elapsed() >= LOCAL
+                && let Some(b) = app.board.as_mut()
+            {
+                last_local = Instant::now();
+                board::local(b, &cfg, &briefs, &crate::local::idle_dirs());
             }
             if !app.loading && last.elapsed() >= REFRESH {
                 last = Instant::now();

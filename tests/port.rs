@@ -107,6 +107,7 @@ fn json_fields_match_the_mod_types() {
         stage: "In Progress".into(), key: "A-1".into(), summary: "s".into(), assignee: "a".into(), url: "u".into(),
         prs: vec![], worktree: None, root: None, description: String::new(),
         actions: vec![Action::Link { id: "jira".into(), label: "Open in Jira".into(), href: "u".into() }],
+        ticket_dir: None, marker: None,
     };
     let b = Board { stages: vec![], tickets: vec![t], hidden: 0, repos_dir: "/r".into(), repos: vec![] };
     let v = serde_json::to_value(&b).unwrap();

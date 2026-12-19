@@ -4,6 +4,7 @@ pub mod adf;
 pub mod board;
 pub mod config;
 pub mod gh;
+pub mod local;
 pub mod model;
 pub mod source;
 pub mod ui;

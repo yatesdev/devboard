@@ -58,6 +58,10 @@ fn status(app: &App) -> Line<'static> {
     Line::from(spans)
 }
 
+fn marker(text: String) -> Line<'static> {
+    if text.contains('●') { Line::from(text).yellow() } else { Line::from(text).dim() }
+}
+
 fn card(t: &Ticket, width: usize) -> Vec<Line<'static>> {
     let head = format!("{} {}", t.key, t.summary);
     let prs: Vec<String> = t
@@ -73,6 +77,9 @@ fn card(t: &Ticket, width: usize) -> Vec<Line<'static>> {
     let mut lines = vec![Line::from(clip(head))];
     if !prs.is_empty() {
         lines.push(Line::from(clip(format!("  {}", prs.join(", ")))).dim());
+    }
+    if let Some(m) = &t.marker {
+        lines.push(marker(clip(format!("  {m}"))));
     }
     lines
 }
@@ -101,7 +108,10 @@ fn board(f: &mut Frame, app: &App, area: Rect) {
 }
 
 fn ticket(f: &mut Frame, app: &App, t: &Ticket, area: Rect) {
-    let block = Block::bordered().title(format!(" {}  {} ─ {} ", t.key, t.summary, t.stage));
+    let mut block = Block::bordered().title(format!(" {}  {} ─ {} ", t.key, t.summary, t.stage));
+    if let Some(m) = &t.marker {
+        block = block.title_top(marker(format!(" {m} ")).right_aligned());
+    }
     let inner = block.inner(area);
     f.render_widget(block, area);
     let [tabs, body] = Layout::vertical([Constraint::Length(2), Constraint::Min(0)]).areas(inner);
@@ -110,9 +120,14 @@ fn ticket(f: &mut Frame, app: &App, t: &Ticket, area: Rect) {
         Some(Comments::Ready(c)) => format!("Comments {}", c.len()),
         _ => "Comments".into(),
     };
-    f.render_widget(Tabs::new(vec!["Ticket".to_string(), label]).select(app.tab).highlight_style(Style::new().bold().reversed()), tabs);
+    f.render_widget(Tabs::new(vec!["Ticket".to_string(), label, "Plan".to_string()]).select(app.tab).highlight_style(Style::new().bold().reversed()), tabs);
     let lines = if app.tab == 0 {
         md(if t.description.is_empty() { "No description." } else { &t.description })
+    } else if app.tab == 2 {
+        match t.ticket_dir.as_ref().and_then(|d| std::fs::read_to_string(std::path::Path::new(d).join("PLAN.md")).ok()) {
+            Some(plan) => md(&plan),
+            None => vec![Line::from("No ticket folder. The coordinator has not started.")],
+        }
     } else {
         match comments {
             None | Some(Comments::Loading) => vec![Line::from("Loading comments…")],

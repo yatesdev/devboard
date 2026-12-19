@@ -83,6 +83,8 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
                 description: adf::markdown(i.description.as_ref()),
                 actions: vec![Action::Link { id: "jira".into(), label: "Open in Jira".into(), href: url.clone() }],
                 url,
+                ticket_dir: None,
+                marker: None,
             })
         })
         .collect();
@@ -112,7 +114,24 @@ pub fn load(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<
     let issues = tracker.search(&jql(cfg))?;
     let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
     let (login, prs) = host.prs(&keys)?;
-    Ok(build(&issues, &me.email, &me.site, &login, &prs, cfg))
+    let mut b = build(&issues, &me.email, &me.site, &login, &prs, cfg);
+    local(&mut b, cfg, &crate::local::briefs_dir(), &crate::local::idle_dirs());
+    Ok(b)
+}
+
+/// Fills the local state of each ticket: worktree, root, ticket folder, and marker. No network call.
+pub fn local(b: &mut Board, cfg: &Config, briefs: &Path, idle: &[std::path::PathBuf]) {
+    let tickets = expand(&cfg.paths.tickets);
+    for t in &mut b.tickets {
+        t.worktree = crate::local::worktree(briefs, &t.key);
+        t.root = t
+            .worktree
+            .as_deref()
+            .and_then(|w| w.split_once("/.claude/worktrees/").map(|(r, _)| r.to_string()))
+            .or_else(|| t.prs.iter().find_map(|p| p.root.clone()));
+        let state = crate::local::ticket_state(&tickets, &t.key, idle);
+        (t.ticket_dir, t.marker) = state.unzip();
+    }
 }
 
 pub fn comments(tracker: &dyn Tracker, key: &str) -> Result<Vec<CommentView>, String> {
