@@ -21,8 +21,26 @@ fn extra<'a>(app: &'a App, t: &Ticket) -> Option<&'a Extra> {
     }
 }
 
-fn links<'a>(app: &'a App, t: &Ticket) -> &'a [Link] {
+pub fn links<'a>(app: &'a App, t: &Ticket) -> &'a [Link] {
     extra(app, t).map_or(&[], |x| &x.links)
+}
+
+fn link_style(kind: &str) -> (char, Color) {
+    match kind {
+        "parent" => ('\u{f0e8}', Color::Magenta),
+        "is blocked by" => ('\u{f023}', Color::Red),
+        "blocks" => ('\u{f05e}', Color::Yellow),
+        "sub-task" => ('\u{f0ae}', Color::Blue),
+        _ => ('\u{f0c1}', Color::Gray),
+    }
+}
+
+fn is_closed(status: &str) -> bool {
+    matches!(status, "Done" | "Closed" | "Resolved")
+}
+
+fn on_board(app: &App, key: &str) -> bool {
+    app.board.as_ref().is_some_and(|b| b.tickets.iter().any(|t| t.key == key))
 }
 
 fn when(iso: &str) -> String {
@@ -76,6 +94,10 @@ fn facts(app: &App, t: &Ticket) -> Vec<Line<'static>> {
         _ => {}
     }
     lines.push(Line::from(who));
+    let blockers = links(app, t).iter().filter(|l| l.kind == "is blocked by" && !is_closed(&l.status)).count();
+    if blockers > 0 {
+        lines.push(Line::from(badge(format!("\u{f023} blocked by {blockers}"), Color::Red)));
+    }
     if let Some(p) = links(app, t).iter().find(|l| l.kind == "parent") {
         lines.push(Line::from(vec![
             Span::from(format!("\u{f0e8} {} ", p.key)).fg(Color::Magenta),
@@ -160,7 +182,16 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
         },
         5 => links(app, t)
             .iter()
-            .map(|l| Line::from(vec![Span::from(format!("{:<14}", l.kind)).fg(DIM), Span::from(format!("{} ", l.key)).fg(Color::Magenta), Span::from(l.summary.clone())]))
+            .map(|l| {
+                let (icon, color) = link_style(&l.kind);
+                let key = Span::from(format!("{} ", l.key)).fg(Color::Magenta);
+                Line::from(vec![
+                    Span::from(format!("{icon} ")).fg(color),
+                    Span::from(format!("{:<13} ", l.kind)).fg(DIM),
+                    if on_board(app, &l.key) { key.bold().underlined() } else { key },
+                    Span::from(l.summary.clone()).fg(if is_closed(&l.status) { DIM } else { Color::Reset }),
+                ])
+            })
             .collect(),
         _ => vec![],
     }
@@ -388,7 +419,18 @@ fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'sta
             },
         },
         5 => match links(app, t).get(item) {
-            Some(l) => (format!("{} {}", l.kind, l.key), vec![Line::from(l.summary.clone()).bold(), Line::from(l.status.clone()).fg(DIM)]),
+            Some(l) => {
+                let (icon, color) = link_style(&l.kind);
+                let next = if on_board(app, &l.key) { "Enter selects it on the board." } else { "Enter opens it in Jira." };
+                let lines = vec![
+                    Line::from(vec![badge(format!("{icon} {}", l.kind), color), Span::from(format!("  {}", l.status)).fg(if is_closed(&l.status) { Color::Green } else { Color::Gray })]),
+                    Line::from(""),
+                    Line::from(l.summary.clone()).bold(),
+                    Line::from(""),
+                    Line::from(next).fg(DIM),
+                ];
+                (l.key.clone(), lines)
+            }
             None => ("Links".into(), none("No links.")),
         },
         _ => (SECTIONS[s].1.into(), none("Nothing here yet.")),

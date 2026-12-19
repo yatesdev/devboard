@@ -200,3 +200,24 @@ fn activity_tab_lists_inbox_newest_first() {
     assert!(screen(&a).contains("Loading comments"), "] switches to Comments");
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn links_enter_selects_board_ticket_or_opens_jira() {
+    let mut a = app();
+    a.board.as_mut().unwrap().tickets[0].url = "https://j/browse/A-1".into();
+    a.key(KeyCode::Enter);
+    let link = |kind: &str, key: &str| Link { kind: kind.into(), key: key.into(), summary: format!("sum {key}"), status: "Open".into() };
+    a.apply(Msg::Extra("A-1".into(), Ok(Extra { links: vec![link("is blocked by", "A-3"), link("relates to", "Z-9")], ..Default::default() })));
+    assert!(screen(&a).contains("blocked by 1"), "blocked-by badge");
+    a.key(KeyCode::Char('6'));
+    let s = screen(&a);
+    assert!(s.contains("is blocked by A-3 sum A-3") && s.contains("Enter selects it on the board"), "{s}");
+    a.key(KeyCode::Char('j'));
+    assert_eq!(a.key(KeyCode::Enter), vec![Req::Act(Action::Link { id: "jira".into(), label: "Open Z-9".into(), href: "https://j/browse/Z-9".into() })]);
+    a.key(KeyCode::Char('k'));
+    assert_eq!(a.key(KeyCode::Enter), vec![Req::Extra("A-3".into())]);
+    assert_eq!((a.selected().unwrap().key.as_str(), a.section, a.open), ("A-3", 0, true));
+    assert!(screen(&a).contains("c coordinator"), "c always in the key bar");
+    assert_eq!(a.key(KeyCode::Char('c')), vec![]);
+    assert_eq!(a.error.as_deref(), Some("A-3 has no coordinator. Press s to start it"));
+}

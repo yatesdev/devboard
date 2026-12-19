@@ -114,6 +114,21 @@ impl App {
             }
             return vec![Req::Act(Action::Focus { id: "session".into(), label: "Go to session".into(), dir: r.wt })];
         }
+        if self.section == 5
+            && let Some(l) = crate::detail::links(self, t).get(self.item)
+        {
+            let key = l.key.clone();
+            let href = t.url.rsplit_once('/').map(|(site, _)| format!("{site}/{key}"));
+            let stage = self.board.as_ref().and_then(|b| b.tickets.iter().find(|x| x.key == key)).map(|x| x.stage.clone());
+            if let Some((col, row)) = stage.and_then(|s| {
+                let col = self.board.as_ref()?.stages.iter().position(|x| *x == s)?;
+                Some((col, self.column(col).iter().position(|x| x.key == key)?))
+            }) {
+                (self.col, self.row) = (col, row);
+                return self.go(0);
+            }
+            return href.map(|href| vec![Req::Act(Action::Link { id: "jira".into(), label: format!("Open {key}"), href })]).unwrap_or_default();
+        }
         if self.section == 3
             && let Some(p) = t.prs.get(self.item)
         {
@@ -153,7 +168,8 @@ impl App {
                 return match self.action(c) {
                     Some(a) => vec![Req::Act(a.clone())],
                     None => {
-                        self.error = Some(format!("no `{c}` action on this ticket"));
+                        let key = self.selected().map(|t| t.key.clone()).unwrap_or_default();
+                        self.error = Some(if c == 'c' { format!("{key} has no coordinator. Press s to start it") } else { format!("no `{c}` action on {key}") });
                         vec![]
                     }
                 };

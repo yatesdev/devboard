@@ -156,6 +156,7 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
         match app.section {
             2 => k.push(("enter", "session")),
             3 => k.push(("enter", "open PR")),
+            5 => k.push(("enter", "go")),
             _ => {}
         }
         k.push(("b", "board"));
@@ -164,7 +165,7 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
         vec![("h/l", "column"), ("j/k", "card"), ("enter", "open")]
     };
     for (k, n) in [("s", "start"), ("v", "review"), ("c", "coordinator"), ("o", "jira")] {
-        if app.action(k.chars().next().unwrap_or(' ')).is_some() {
+        if k == "c" || app.action(k.chars().next().unwrap_or(' ')).is_some() {
             keys.push((k, n));
         }
     }
