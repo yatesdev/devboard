@@ -43,3 +43,10 @@ pub struct Pr {
 pub enum Action {
     Link { id: String, label: String, href: String },
 }
+
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct CommentView {
+    pub author: String,
+    pub created: String,
+    pub body: String,
+}

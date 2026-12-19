@@ -1,6 +1,6 @@
 use crate::adf;
 use crate::config::{expand, Config};
-use crate::model::{Action, Board, Pr, Ticket, STAGES};
+use crate::model::{Action, Board, CommentView, Pr, Ticket, STAGES};
 use crate::source::{CodeHost, GhPr, Issue, Tracker};
 use std::path::Path;
 
@@ -113,4 +113,28 @@ pub fn load(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<
     let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
     let (login, prs) = host.prs(&keys)?;
     Ok(build(&issues, &me.email, &me.site, &login, &prs, cfg))
+}
+
+pub fn comments(tracker: &dyn Tracker, key: &str) -> Result<Vec<CommentView>, String> {
+    Ok(tracker
+        .comments(key)?
+        .into_iter()
+        .map(|c| CommentView { author: c.author, created: c.created, body: adf::markdown(c.body.as_ref()) })
+        .collect())
+}
+
+pub fn save(b: &Board) -> Result<(), String> {
+    let path = crate::config::cache_path();
+    let out = serde_json::to_string(b).map_err(|e| e.to_string())?;
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    std::fs::write(&path, out).map_err(|e| format!("cache {}: {e}", path.display()))
+}
+
+/// Returns the cached board and the time of its last write.
+pub fn cached() -> Option<(Board, std::time::SystemTime)> {
+    let path = crate::config::cache_path();
+    let board = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+    Some((board, std::fs::metadata(&path).ok()?.modified().ok()?))
 }

@@ -1,4 +1,4 @@
-use crate::source::{run, Issue, Me, Tracker};
+use crate::source::{run, Comment, Issue, Me, Tracker};
 use serde_json::Value;
 
 pub struct AcliTracker;
@@ -35,6 +35,20 @@ pub fn parse_search(out: &str) -> Result<Vec<Issue>, String> {
         .collect())
 }
 
+pub fn parse_comments(out: &str) -> Result<Vec<Comment>, String> {
+    let v: Value = serde_json::from_str(out).map_err(|e| format!("acli view: bad JSON: {e}"))?;
+    Ok(v["fields"]["comment"]["comments"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|c| Comment {
+            author: c["author"]["displayName"].as_str().unwrap_or("Unknown").to_string(),
+            created: c["created"].as_str().unwrap_or_default().to_string(),
+            body: Some(c["body"].clone()).filter(|b| !b.is_null()),
+        })
+        .collect())
+}
+
 impl Tracker for AcliTracker {
     fn me(&self) -> Result<Me, String> {
         let out = run("acli", &["jira", "auth", "status"])
@@ -48,5 +62,9 @@ impl Tracker for AcliTracker {
             &["jira", "workitem", "search", "--jql", jql, "--fields", "key,summary,status,assignee,description", "--paginate", "--json"],
         )?;
         parse_search(&out)
+    }
+
+    fn comments(&self, key: &str) -> Result<Vec<Comment>, String> {
+        parse_comments(&run("acli", &["jira", "workitem", "view", key, "--fields", "comment", "--json"])?)
     }
 }

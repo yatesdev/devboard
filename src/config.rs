@@ -1,26 +1,26 @@
 use serde::Deserialize;
 use std::path::PathBuf;
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct Config {
     pub jira: Jira,
     pub github: Github,
     pub paths: Paths,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct Jira {
     pub reviewers_field: String,
     pub in_progress: String,
     pub review: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct Github {
     pub org: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Clone)]
 pub struct Paths {
     pub repos: String,
     pub tickets: String,

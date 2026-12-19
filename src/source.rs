@@ -32,9 +32,16 @@ pub struct GhPr {
     pub comments: Vec<Author>,
 }
 
+pub struct Comment {
+    pub author: String,
+    pub created: String,
+    pub body: Option<Value>,
+}
+
 pub trait Tracker {
     fn me(&self) -> Result<Me, String>;
     fn search(&self, jql: &str) -> Result<Vec<Issue>, String>;
+    fn comments(&self, key: &str) -> Result<Vec<Comment>, String>;
 }
 
 pub trait CodeHost {
