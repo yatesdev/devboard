@@ -45,6 +45,9 @@ pub struct App {
     pub scroll: u16,
     pub comments: HashMap<String, Comments>,
     pub quit: bool,
+    /// The last snapshot for notifications. The first network load sets it, so a start sends no old events.
+    pub seen: Option<crate::notify::Snapshot>,
+    pub events: Vec<(String, String)>,
 }
 
 impl App {
@@ -140,6 +143,18 @@ impl App {
         vec![]
     }
 
+    /// Compares the board with the last snapshot and queues the events. With no snapshot, it only records one if SEED.
+    pub fn observe(&mut self, seed: bool) {
+        let Some(b) = &self.board else { return };
+        let now = crate::notify::snapshot(b);
+        match &self.seen {
+            Some(old) => self.events.extend(crate::notify::events(old, &now, b)),
+            None if !seed => return,
+            None => {}
+        }
+        self.seen = Some(now);
+    }
+
     pub fn apply(&mut self, msg: Msg) {
         match msg {
             Msg::Board(Ok(b)) => {
@@ -148,6 +163,7 @@ impl App {
                 self.loading = false;
                 self.error = None;
                 self.row = self.row.min(self.column(self.col).len().saturating_sub(1));
+                self.observe(true);
             }
             Msg::Board(Err(e)) => {
                 self.loading = false;
@@ -249,6 +265,12 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
             {
                 last_local = Instant::now();
                 board::local(b, &cfg, &briefs, &crate::local::panes());
+                app.observe(false);
+            }
+            for (title, body) in std::mem::take(&mut app.events) {
+                if let Err(e) = crate::actions::run(&[crate::notify::argv(&title, &body)]) {
+                    app.error = Some(e);
+                }
             }
             if !app.loading && last.elapsed() >= REFRESH {
                 last = Instant::now();

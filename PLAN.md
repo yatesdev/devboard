@@ -21,13 +21,13 @@ Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (
 3. [x] Coordinator state: briefs, ticket folder, `PLAN.md` and `inbox.md` parse, `herdr agent list`, markers, `Plan` tab
 4. [x] Actions: `s`, `v`, `c`, `o`, `devboard act`, and `coordinate.sh` in dev-flow `bin/`
 5. [x] Plan edits: `e` and `h`, and the dev-flow `PLAN.md` write rule and `plan-edited` step
-6. [>] Notifications: `● waiting`, new review request, new PR feedback
-7. [ ] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
+6. [x] Notifications: `● waiting`, new review request, new PR feedback
+7. [>] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
 
 # Handoff
 <!-- open gaps only, max 5 bullets. Rewrite at each slice close. -->
 - The dev-flow changes are on claude-dev-flow branch `worktree-devboard-design` (spec, `coordinate.sh` in `bin/`, `plan-edited` step, version 0.4.6).
-- Slice 5 left: the `plan-edited` step was not run live in a coordinator. `e` was tested live with no change only. A save was tested on fixtures.
-- Live actions (`s`, `v`, `c`) were tested as dry runs only. `bin/coordinate.sh` installs at the next dev-flow run.
+- Slice 6 left: notifications were tested on fixtures only. herdr has no command that lists sent notifications.
+- Live actions (`s`, `v`, `c`) were tested as dry runs only. The `plan-edited` step was not run in a live coordinator.
 - `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it. `● waiting` was tested on fixtures only.
 - Unverified: what `acli` prints for zero results. Empty output is read as `[]`.

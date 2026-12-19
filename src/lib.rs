@@ -8,5 +8,6 @@ pub mod edit;
 pub mod gh;
 pub mod local;
 pub mod model;
+pub mod notify;
 pub mod source;
 pub mod ui;
