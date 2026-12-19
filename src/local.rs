@@ -96,6 +96,25 @@ pub fn slice_state(s: &Slice, repos: &[RepoLine]) -> String {
         .unwrap_or_default()
 }
 
+#[derive(Debug, PartialEq)]
+pub struct InboxLine {
+    pub time: String,
+    pub repo: String,
+    pub kind: String,
+    pub text: String,
+}
+
+/// Returns the inbox lines in file order. A line needs 4 tab-separated fields.
+pub fn parse_inbox(inbox: &str) -> Vec<InboxLine> {
+    inbox
+        .lines()
+        .filter_map(|l| {
+            let f: Vec<&str> = l.splitn(4, '\t').collect();
+            (f.len() == 4).then(|| InboxLine { time: f[0].into(), repo: f[1].into(), kind: f[2].into(), text: f[3].into() })
+        })
+        .collect()
+}
+
 /// Returns (repo, type) of each inbox line after line READ.
 pub fn unread(inbox: &str, read: usize) -> Vec<(String, String)> {
     inbox

@@ -1,6 +1,6 @@
 //! The detail view: sidebar sections at the left, the selected item of the focused section at the right.
 use crate::app::{App, Fetch};
-use crate::local::{canon, parse_plan, parse_slices, slice_state, RepoLine, Slice};
+use crate::local::{canon, parse_inbox, parse_plan, parse_slices, slice_state, InboxLine, RepoLine, Slice};
 use crate::model::{Extra, Link, Ticket};
 use crate::ui::{badge, check_style, iso_age, md, review_span, rounded, stage_style, DIM, FOCUS};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -136,6 +136,20 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
                 Line::from(spans)
             })
             .collect(),
+        ACTIVITY if app.sub == 0 => inbox(t)
+            .into_iter()
+            .map(|(l, new)| {
+                let (icon, color) = kind_style(&l.kind);
+                let text = Span::from(l.text);
+                Line::from(vec![
+                    Span::from(if new { "\u{f111} " } else { "  " }).fg(Color::Yellow),
+                    Span::from(format!("{icon} ")).fg(color),
+                    Span::from(format!("{:>3} ", when(&l.time))).fg(DIM),
+                    Span::from(format!("{} ", base(&l.repo))).fg(Color::Gray),
+                    if new { text.bold() } else { text },
+                ])
+            })
+            .collect(),
         ACTIVITY if app.sub == 1 => match extra(app, t) {
             Some(x) => x
                 .comments
@@ -153,6 +167,7 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
 }
 
 struct Plan {
+    read: usize,
     text: String,
     repos: Vec<RepoLine>,
     slices: Vec<Slice>,
@@ -160,9 +175,28 @@ struct Plan {
 
 fn plan(t: &Ticket) -> Option<Plan> {
     let text = std::fs::read_to_string(std::path::Path::new(t.ticket_dir.as_ref()?).join("PLAN.md")).ok()?;
-    let (repos, _) = parse_plan(&text);
+    let (repos, read) = parse_plan(&text);
     let slices = parse_slices(&text);
-    Some(Plan { text, repos, slices })
+    Some(Plan { read, text, repos, slices })
+}
+
+/// The inbox lines of T, newest first, each with true when the coordinator has not read it.
+fn inbox(t: &Ticket) -> Vec<(InboxLine, bool)> {
+    let Some(dir) = &t.ticket_dir else { return vec![] };
+    let read = plan(t).map_or(0, |p| p.read);
+    let text = std::fs::read_to_string(std::path::Path::new(dir).join("inbox.md")).unwrap_or_default();
+    let mut lines: Vec<(InboxLine, bool)> = parse_inbox(&text).into_iter().enumerate().map(|(i, l)| (l, i >= read)).collect();
+    lines.reverse();
+    lines
+}
+
+fn kind_style(kind: &str) -> (char, Color) {
+    match kind {
+        "ready" => ('\u{f00c}', Color::Green),
+        "question" => ('\u{f128}', Color::Yellow),
+        "contract" => ('\u{f15c}', Color::Blue),
+        _ => ('\u{f27a}', Color::Cyan),
+    }
 }
 
 /// The repo sessions of T: the plan repo lines, else the worktree of the user's brief.
@@ -334,6 +368,17 @@ fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'sta
             Some(p) => (format!("{}#{}{}", p.repo, p.number, if p.info.draft { " · draft" } else { "" }), pr_panel(p)),
             None => ("PRs".into(), none("No pull requests.")),
         },
+        ACTIVITY if app.sub == 0 => match inbox(t).into_iter().nth(item) {
+            Some((l, new)) => {
+                let (icon, color) = kind_style(&l.kind);
+                let mut head = vec![badge(format!("{icon} {}", l.kind), color), Span::from(format!("  {} ", base(&l.repo))).fg(Color::Gray)];
+                if new {
+                    head.push(Span::from(" new").fg(Color::Yellow).bold());
+                }
+                (format!("{} ago · {}", when(&l.time), l.time), vec![Line::from(head), Line::from(""), Line::from(l.text)])
+            }
+            None => ("Activity".into(), none(if t.ticket_dir.is_some() { "No reports yet." } else { "No ticket folder. Press s to start the coordinator." })),
+        },
         ACTIVITY if app.sub == 1 => match app.extra.get(&t.key) {
             None | Some(Fetch::Loading) => ("Comments".into(), none("Loading comments…")),
             Some(Fetch::Failed(e)) => ("Comments".into(), vec![Line::from(e.clone()).red()]),
@@ -360,13 +405,16 @@ fn title(app: &App, t: &Ticket, s: usize, focused: bool, count: usize) -> Line<'
             }
             let on = i == app.sub;
             spans.push(if on { Span::from(tab.to_string()).fg(if focused { FOCUS } else { Color::Gray }).bold() } else { Span::from(tab.to_string()).fg(DIM) });
+            if on && count > 0 {
+                spans.push(Span::from(format!(" {count}")).fg(DIM));
+            }
         }
     } else {
         spans.push(Span::from(name.to_string()).bold().fg(if focused { FOCUS } else { Color::Gray }));
     }
     match plan(t).filter(|p| s == 1 && !p.slices.is_empty()) {
         Some(p) => spans.extend(progress(&p)),
-        None if count > 0 => spans.push(Span::from(format!(" {count}")).fg(DIM)),
+        None if count > 0 && s != ACTIVITY => spans.push(Span::from(format!(" {count}")).fg(DIM)),
         None => {}
     }
     spans.push(Span::from(" "));

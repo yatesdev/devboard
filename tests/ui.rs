@@ -72,7 +72,7 @@ fn ticket_view_and_comments_flow() {
     let comment = CommentView { author: "Ann".into(), created: "2026-12-18T10:04:39.447-0500".into(), body: "looks **good**".into() };
     a.apply(Msg::Extra("A-2".into(), Ok(Extra { comments: vec![comment], updated: "2026-12-18T10:04:39.447-0500".into(), links: vec![parent] })));
     let s = screen(&a);
-    assert!(s.contains("Comments 1") && s.contains("Ann · 2026-12-18 10:04") && s.contains("looks good"), "{s}");
+    assert!(s.contains("Activity │ Comments 1") && s.contains("Ann · 2026-12-18 10:04") && s.contains("looks good"), "{s}");
     assert_eq!(a.key(KeyCode::Char('2')), vec![]);
     assert!(screen(&a).contains("No ticket folder"), "Plan section with no folder");
     assert_eq!(a.key(KeyCode::Char('5')), vec![], "the view data loads one time only");
@@ -180,4 +180,23 @@ fn prs_section_and_card_ci() {
         assert!(s.contains(want), "missing {want:?} in\n{s}");
     }
     assert_eq!(a.key(KeyCode::Enter), vec![Req::Act(Action::Link { id: "pr".into(), label: "Open PR".into(), href: "p".into() })]);
+}
+
+#[test]
+fn activity_tab_lists_inbox_newest_first() {
+    let dir = std::env::temp_dir().join(format!("devboard-ui-inbox-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("PLAN.md"), "# Repos\n\nInbox read: 1\n").unwrap();
+    std::fs::write(dir.join("inbox.md"), "2026-12-16T19:58:47Z\t/r/api\tcontract\told contract\n2026-12-16T21:05:34Z\t/r/web\tready\tSlice 1 done\nbad line\n").unwrap();
+    let mut a = app();
+    a.board.as_mut().unwrap().tickets[0].ticket_dir = Some(dir.to_string_lossy().into());
+    a.key(KeyCode::Enter);
+    a.key(KeyCode::Char('5'));
+    let s = screen(&a);
+    let (ready, contract) = (s.find("web Slice 1 done").expect(&s), s.find("api old contract").expect(&s));
+    assert!(ready < contract, "newest first\n{s}");
+    assert!(s.contains("\u{f111} \u{f00c}") && s.contains("Activity 2") && s.contains(" new"), "{s}");
+    a.key(KeyCode::Char(']'));
+    assert!(screen(&a).contains("Loading comments"), "] switches to Comments");
+    std::fs::remove_dir_all(&dir).unwrap();
 }
