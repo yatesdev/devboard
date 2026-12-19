@@ -228,3 +228,27 @@ fn markdown_autolink_shows_url_once() {
     let lines = ui::md("see <https://j/browse/A-1> and [docs](https://d)");
     assert_eq!(text(&lines[0]), "see https://j/browse/A-1 and docs (https://d)");
 }
+
+#[test]
+fn help_window_lists_filters_and_runs_keys() {
+    let mut a = app();
+    a.key(KeyCode::Char('?'));
+    let s = screen(&a);
+    for want in ["Keybindings", "Board", "Next column", "Global", "Go to the coordinator", "Refresh from Jira and GitHub", "/ filter"] {
+        assert!(s.contains(want), "missing {want:?} in\n{s}");
+    }
+    for c in ['/', 'c', 'o', 'l', 'u', 'm', 'n'] {
+        a.key(KeyCode::Char(c));
+    }
+    a.key(KeyCode::Enter);
+    let rows = devboard::keys::filtered(&a, &a.help.as_ref().unwrap().filter);
+    assert_eq!(rows.iter().map(|b| b.desc.as_str()).collect::<Vec<_>>(), ["Previous column", "Next column"]);
+    a.key(KeyCode::Char('j'));
+    a.key(KeyCode::Enter);
+    assert!(a.help.is_none(), "enter closes the window");
+    assert_eq!(a.selected().unwrap().key, "A-2", "enter ran l, next column");
+    a.key(KeyCode::Char('?'));
+    a.key(KeyCode::Esc);
+    assert!(a.help.is_none() && !a.quit, "esc closes only the window");
+    assert!(screen(&a).contains("? keys"), "? in the key bar");
+}

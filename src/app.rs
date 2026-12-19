@@ -32,6 +32,14 @@ pub enum Msg {
     Extra(String, Result<Extra, String>),
 }
 
+/// The `?` help window: the selected row and the filter text. TYPING is true while `/` takes text.
+#[derive(Default, Debug, PartialEq)]
+pub struct Help {
+    pub sel: usize,
+    pub filter: String,
+    pub typing: bool,
+}
+
 #[derive(Default)]
 pub struct App {
     pub board: Option<Board>,
@@ -57,6 +65,7 @@ pub struct App {
     /// The git state of each worktree of the open ticket, by worktree path.
     pub git: HashMap<String, crate::local::Git>,
     pub git_due: bool,
+    pub help: Option<Help>,
 }
 
 impl App {
@@ -148,9 +157,49 @@ impl App {
         }
     }
 
+    /// The keys of the help window, as lazygit: j/k move, Enter runs the key, `/` filters, Esc closes.
+    fn help_key(&mut self, code: KeyCode) -> Vec<Req> {
+        let Some(h) = self.help.as_ref() else { return vec![] };
+        let rows = crate::keys::filtered(self, &h.filter);
+        let Some(h) = self.help.as_mut() else { return vec![] };
+        if h.typing {
+            match code {
+                KeyCode::Char(c) => {
+                    h.filter.push(c);
+                    h.sel = 0;
+                }
+                KeyCode::Backspace => {
+                    h.filter.pop();
+                    h.sel = 0;
+                }
+                KeyCode::Enter => h.typing = false,
+                KeyCode::Esc => *h = Help::default(),
+                _ => {}
+            }
+            return vec![];
+        }
+        match code {
+            KeyCode::Char('j') | KeyCode::Down => h.sel = (h.sel + 1).min(rows.len().saturating_sub(1)),
+            KeyCode::Char('k') | KeyCode::Up => h.sel = h.sel.saturating_sub(1),
+            KeyCode::Char('/') => h.typing = true,
+            KeyCode::Enter => {
+                let run = rows.get(h.sel).map(|b| b.code);
+                self.help = None;
+                return run.map_or_else(Vec::new, |c| self.key(c));
+            }
+            KeyCode::Esc | KeyCode::Char('q' | '?') => self.help = None,
+            _ => {}
+        }
+        vec![]
+    }
+
     pub fn key(&mut self, code: KeyCode) -> Vec<Req> {
         self.notice = None;
+        if self.help.is_some() {
+            return self.help_key(code);
+        }
         match code {
+            KeyCode::Char('?') => self.help = Some(Help::default()),
             KeyCode::Char(c @ ('e' | 'h')) if c == 'e' || self.open => {
                 let Some(t) = self.selected() else { return vec![] };
                 return match (&t.ticket_dir, c) {

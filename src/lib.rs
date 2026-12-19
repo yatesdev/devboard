@@ -7,6 +7,7 @@ pub mod config;
 pub mod detail;
 pub mod edit;
 pub mod gh;
+pub mod keys;
 pub mod local;
 pub mod model;
 pub mod notify;

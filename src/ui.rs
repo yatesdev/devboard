@@ -150,34 +150,7 @@ pub fn rounded(title: Line<'static>, focused: bool) -> Block<'static> {
 }
 
 fn keybar(f: &mut Frame, app: &App, area: Rect) {
-    let mut keys: Vec<(&str, &str)> = if app.open {
-        let mut k = vec![("1-6", "section"), ("j/k", "item"), ("J/K", "scroll")];
-        if app.section == crate::detail::ACTIVITY {
-            k.push(("[ ]", "tab"));
-        }
-        match app.section {
-            2 => k.push(("enter", "session")),
-            3 => k.push(("enter", "open PR")),
-            5 => k.push(("enter", "go")),
-            _ => {}
-        }
-        k.push(("b", "board"));
-        k
-    } else {
-        vec![("h/l", "column"), ("j/k", "card"), ("enter", "open")]
-    };
-    for (k, n) in [("s", "start"), ("v", "review"), ("c", "coordinator"), ("o", "jira")] {
-        if k == "c" || app.action(k.chars().next().unwrap_or(' ')).is_some() {
-            keys.push((k, n));
-        }
-    }
-    if app.selected().is_some_and(|t| t.ticket_dir.is_some()) {
-        keys.push(("e", "edit"));
-        if app.open {
-            keys.push(("h", "hunk"));
-        }
-    }
-    keys.extend([("r", "refresh"), ("q", if app.open { "back" } else { "quit" })]);
+    let keys: Vec<(&str, &str)> = crate::keys::bindings(app).into_iter().filter_map(|b| b.bar).collect();
     let mut spans = vec![];
     for (i, (k, n)) in keys.iter().enumerate() {
         if i > 0 {
@@ -240,4 +213,44 @@ pub fn draw(f: &mut Frame, app: &App) {
         (None, _) => f.render_widget(Paragraph::new(if app.loading { "Loading…" } else { "No board. Press r." }), main),
     }
     keybar(f, app, foot);
+    if let Some(h) = &app.help {
+        help(f, app, h, f.area());
+    }
+}
+
+/// The `?` window: the keys of the current view, then the global keys, as lazygit shows them.
+fn help(f: &mut Frame, app: &App, h: &crate::app::Help, area: Rect) {
+    let rows = crate::keys::filtered(app, &h.filter);
+    let width = (area.width * 6 / 10).clamp(40.min(area.width), 90);
+    let height = (rows.len() as u16 + 6).min(area.height * 8 / 10).max(8.min(area.height));
+    let rect = Rect { x: area.x + (area.width - width) / 2, y: area.y + (area.height - height) / 2, width, height };
+    let mut lines = vec![];
+    let mut sel = None;
+    for (i, b) in rows.iter().enumerate() {
+        if i == 0 || rows[i - 1].global != b.global {
+            if i > 0 {
+                lines.push(Line::from(""));
+            }
+            let title = if b.global { "Global" } else if app.open { "Ticket view" } else { "Board" };
+            lines.push(Line::from(title).fg(FOCUS).bold());
+        }
+        if i == h.sel {
+            sel = Some(lines.len());
+        }
+        let line = Line::from(vec![Span::from(format!(" {:<10}", b.key)).fg(Color::Blue).bold(), Span::from(b.desc.clone())]);
+        lines.push(if i == h.sel { line.style(Style::new().bg(Color::Blue).fg(Color::Black)) } else { line });
+    }
+    if rows.is_empty() {
+        lines.push(Line::from(" No keys match.").fg(DIM));
+    }
+    let filter = if h.typing || !h.filter.is_empty() {
+        Line::from(vec![Span::from(" / ").fg(Color::Blue).bold(), Span::from(h.filter.clone()), Span::from(if h.typing { "█" } else { "" })])
+    } else {
+        Line::from(" / filter │ enter run │ esc close ").fg(DIM)
+    };
+    let block = rounded(Line::from(" Keybindings ").fg(FOCUS).bold(), true).title_bottom(filter);
+    let inner = block.inner(rect).height as usize;
+    let top = sel.map_or(0, |s| s.saturating_sub(inner.saturating_sub(1)));
+    f.render_widget(ratatui::widgets::Clear, rect);
+    f.render_widget(Paragraph::new(lines).scroll((top as u16, 0)).block(block), rect);
 }
