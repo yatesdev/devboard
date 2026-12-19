@@ -53,7 +53,17 @@ fn status(app: &App) -> Line<'static> {
     if let Some(e) = &app.error {
         spans.push(Span::from(format!("{e} ")).red());
     }
-    let keys = if app.open { "tab switch · j/k scroll · r refresh · q back" } else { "h/l column · j/k card · enter open · r refresh · q quit" };
+    if let Some(n) = &app.notice {
+        spans.push(Span::from(format!("{n} ")).green());
+    }
+    let acts: Vec<String> = [('s', "start"), ('v', "review"), ('c', "coordinator"), ('o', "jira")]
+        .iter()
+        .filter(|(k, _)| app.action(*k).is_some())
+        .map(|(k, n)| format!("{k} {n}"))
+        .collect();
+    let nav = if app.open { "tab switch · j/k scroll" } else { "h/l column · j/k card · enter open" };
+    let back = if app.open { "q back" } else { "q quit" };
+    let keys = [nav.to_string()].into_iter().chain(acts).chain(["r refresh".into(), back.into()]).collect::<Vec<_>>().join(" · ");
     spans.push(Span::from(keys).dim());
     Line::from(spans)
 }

@@ -46,6 +46,27 @@ pub struct Pr {
 #[serde(tag = "kind", rename_all = "lowercase")]
 pub enum Action {
     Link { id: String, label: String, href: String },
+    Command { id: String, label: String, command: String, args: String, label_ws: String },
+    Commands { id: String, label: String, command: String, args: Vec<String>, label_ws: Vec<String> },
+    Prompt { id: String, label: String, worktree: String, text: String },
+    Focus { id: String, label: String, dir: String },
+    Note { id: String, label: String },
+}
+
+impl Action {
+    pub fn id(&self) -> &str {
+        match self {
+            Action::Link { id, .. } | Action::Command { id, .. } | Action::Commands { id, .. } => id,
+            Action::Prompt { id, .. } | Action::Focus { id, .. } | Action::Note { id, .. } => id,
+        }
+    }
+
+    pub fn label(&self) -> &str {
+        match self {
+            Action::Link { label, .. } | Action::Command { label, .. } | Action::Commands { label, .. } => label,
+            Action::Prompt { label, .. } | Action::Focus { label, .. } | Action::Note { label, .. } => label,
+        }
+    }
 }
 
 #[derive(Serialize, Debug, Clone, PartialEq)]

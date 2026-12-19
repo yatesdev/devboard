@@ -39,8 +39,9 @@ fn plan_and_inbox() {
 fn herdr_idle() {
     let out = r#"{"result":{"agents":[{"agent":"claude","agent_status":"idle","cwd":"/nowhere/a/"},
         {"agent":"claude","agent_status":"working","cwd":"/nowhere/b"},{"agent":"codex","agent_status":"idle","cwd":"/nowhere/c"}]}}"#;
-    assert_eq!(parse_idle(out), vec![std::path::PathBuf::from("/nowhere/a")]);
-    assert!(parse_idle("not json").is_empty());
+    let p = std::path::PathBuf::from;
+    assert_eq!(parse_agents(out), vec![(p("/nowhere/a"), "idle".to_string()), (p("/nowhere/b"), "working".to_string())]);
+    assert!(parse_agents("not json").is_empty());
 }
 
 #[test]
@@ -60,7 +61,7 @@ fn briefs_and_ticket_folder() {
     fs::write(t.join("PLAN.md"), "# Repos\n- [planned] /r/api | b | | |\n\nInbox read: 0\n").unwrap();
     let dir = t.to_string_lossy().into_owned();
     assert_eq!(ticket_state(&tmp.join("tickets"), "A-5", &[]), Some((dir.clone(), "planning".into())));
-    assert_eq!(ticket_state(&tmp.join("tickets"), "A-5", &[canon(&dir)]), Some((dir, "● waiting".into())));
+    assert_eq!(ticket_state(&tmp.join("tickets"), "A-5", &[(canon(&dir), "idle".to_string())]), Some((dir, "● waiting".into())));
     assert_eq!(ticket_state(&tmp.join("tickets"), "A-6", &[]), None);
     fs::remove_dir_all(&tmp).unwrap();
 }

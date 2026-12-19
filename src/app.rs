@@ -2,7 +2,7 @@ use crate::acli::AcliTracker;
 use crate::board;
 use crate::config::Config;
 use crate::gh::GhCodeHost;
-use crate::model::{Board, CommentView, Ticket};
+use crate::model::{Action, Board, CommentView, Ticket};
 use ratatui::crossterm::event::{self, Event, KeyCode, KeyEventKind};
 use std::collections::HashMap;
 use std::sync::mpsc::{channel, Sender};
@@ -21,6 +21,7 @@ pub enum Comments {
 pub enum Req {
     Board,
     Comments(String),
+    Act(Action),
 }
 
 pub enum Msg {
@@ -34,6 +35,7 @@ pub struct App {
     pub loaded: Option<SystemTime>,
     pub loading: bool,
     pub error: Option<String>,
+    pub notice: Option<String>,
     pub col: usize,
     pub row: usize,
     pub open: bool,
@@ -64,8 +66,31 @@ impl App {
         }
     }
 
+    /// Returns the action that KEY runs on the selected ticket: `s` start, `v` review, `c` coordinator, `o` Jira.
+    pub fn action(&self, key: char) -> Option<&Action> {
+        let acts = &self.selected()?.actions;
+        let by = |id: &str| acts.iter().find(|a| a.id() == id);
+        match key {
+            's' => by("start"),
+            'c' => by("coordinator"),
+            'o' => by("jira"),
+            'v' => by("review-all").or_else(|| acts.iter().find(|a| matches!(a, Action::Command { id, .. } if id.starts_with("review-")))),
+            _ => None,
+        }
+    }
+
     pub fn key(&mut self, code: KeyCode) -> Vec<Req> {
+        self.notice = None;
         match code {
+            KeyCode::Char(c @ ('s' | 'v' | 'c' | 'o')) => {
+                return match self.action(c) {
+                    Some(a) => vec![Req::Act(a.clone())],
+                    None => {
+                        self.error = Some(format!("no `{c}` action on this ticket"));
+                        vec![]
+                    }
+                };
+            }
             KeyCode::Char('r') => {
                 self.comments.clear();
                 let mut reqs = if self.loading { vec![] } else { vec![Req::Board] };
@@ -140,6 +165,7 @@ fn spawn(req: Req, cfg: &Config, tx: &Sender<Msg>) {
                 let c = board::comments(&AcliTracker, &key);
                 Msg::Comments(key, c)
             }
+            Req::Act(_) => return,
         };
         let _ = tx.send(msg);
     });
@@ -166,6 +192,13 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                 && k.kind == KeyEventKind::Press
             {
                 for req in app.key(k.code) {
+                    if let Req::Act(a) = &req {
+                        match crate::actions::plan(a, &cfg, &crate::local::panes()).and_then(|v| crate::actions::run(&v)) {
+                            Ok(()) => app.notice = Some(format!("{}: done", a.label())),
+                            Err(e) => app.error = Some(e),
+                        }
+                        continue;
+                    }
                     if req == Req::Board {
                         last = Instant::now();
                     }
@@ -179,7 +212,7 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                 && let Some(b) = app.board.as_mut()
             {
                 last_local = Instant::now();
-                board::local(b, &cfg, &briefs, &crate::local::idle_dirs());
+                board::local(b, &cfg, &briefs, &crate::local::panes());
             }
             if !app.loading && last.elapsed() >= REFRESH {
                 last = Instant::now();

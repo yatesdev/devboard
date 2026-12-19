@@ -67,21 +67,23 @@ pub fn unread(inbox: &str, read: usize) -> Vec<(String, String)> {
         .collect()
 }
 
-/// Returns the canonical cwd of each idle Claude pane. Empty when herdr is missing or fails.
-pub fn idle_dirs() -> Vec<PathBuf> {
+/// A Claude pane: its canonical cwd and its herdr `agent_status`.
+pub type Pane = (PathBuf, String);
+
+/// Returns each Claude pane. Empty when herdr is missing or fails.
+pub fn panes() -> Vec<Pane> {
     let Ok(out) = crate::source::run("herdr", &["agent", "list"]) else { return vec![] };
-    parse_idle(&out)
+    parse_agents(&out)
 }
 
-pub fn parse_idle(out: &str) -> Vec<PathBuf> {
+pub fn parse_agents(out: &str) -> Vec<Pane> {
     let v: serde_json::Value = serde_json::from_str(out).unwrap_or_default();
     v["result"]["agents"]
         .as_array()
         .into_iter()
         .flatten()
-        .filter(|a| a["agent"] == "claude" && a["agent_status"] == "idle")
-        .filter_map(|a| a["cwd"].as_str())
-        .map(canon)
+        .filter(|a| a["agent"] == "claude")
+        .filter_map(|a| Some((canon(a["cwd"].as_str()?), a["agent_status"].as_str().unwrap_or_default().to_string())))
         .collect()
 }
 
@@ -125,11 +127,12 @@ pub fn marker(repos: &[RepoLine], unread: &[(String, String)], idle: bool) -> St
 }
 
 /// Returns (ticketDir, marker) of KEY, or None when it has no ticket folder.
-pub fn ticket_state(tickets: &Path, key: &str, idle: &[PathBuf]) -> Option<(String, String)> {
+pub fn ticket_state(tickets: &Path, key: &str, panes: &[Pane]) -> Option<(String, String)> {
     let dir = tickets.join(key);
     let plan = std::fs::read_to_string(dir.join("PLAN.md")).ok()?;
     let (repos, read) = parse_plan(&plan);
     let inbox = std::fs::read_to_string(dir.join("inbox.md")).unwrap_or_default();
-    let is_idle = idle.contains(&canon(&dir.to_string_lossy()));
+    let here = canon(&dir.to_string_lossy());
+    let is_idle = panes.iter().any(|(d, st)| *d == here && st == "idle");
     Some((dir.to_string_lossy().into_owned(), marker(&repos, &unread(&inbox, read), is_idle)))
 }

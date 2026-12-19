@@ -115,12 +115,12 @@ pub fn load(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<
     let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
     let (login, prs) = host.prs(&keys)?;
     let mut b = build(&issues, &me.email, &me.site, &login, &prs, cfg);
-    local(&mut b, cfg, &crate::local::briefs_dir(), &crate::local::idle_dirs());
+    local(&mut b, cfg, &crate::local::briefs_dir(), &crate::local::panes());
     Ok(b)
 }
 
 /// Fills the local state of each ticket: worktree, root, ticket folder, and marker. No network call.
-pub fn local(b: &mut Board, cfg: &Config, briefs: &Path, idle: &[std::path::PathBuf]) {
+pub fn local(b: &mut Board, cfg: &Config, briefs: &Path, panes: &[crate::local::Pane]) {
     let tickets = expand(&cfg.paths.tickets);
     for t in &mut b.tickets {
         t.worktree = crate::local::worktree(briefs, &t.key);
@@ -129,8 +129,9 @@ pub fn local(b: &mut Board, cfg: &Config, briefs: &Path, idle: &[std::path::Path
             .as_deref()
             .and_then(|w| w.split_once("/.claude/worktrees/").map(|(r, _)| r.to_string()))
             .or_else(|| t.prs.iter().find_map(|p| p.root.clone()));
-        let state = crate::local::ticket_state(&tickets, &t.key, idle);
+        let state = crate::local::ticket_state(&tickets, &t.key, panes);
         (t.ticket_dir, t.marker) = state.unzip();
+        t.actions = crate::actions::actions(t);
     }
 }
 
