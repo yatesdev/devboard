@@ -1,8 +1,8 @@
 //! The detail view: sidebar sections at the left, the selected item of the focused section at the right.
 use crate::app::{App, Fetch};
-use crate::local::{canon, parse_inbox, parse_plan, parse_slices, slice_state, InboxLine, RepoLine, Slice};
+use crate::local::{base, canon, parse_inbox, parse_plan, parse_slices, slice_state, InboxLine, RepoLine, Slice};
 use crate::model::{Extra, Link, Ticket};
-use crate::ui::{badge, check_style, iso_age, md, review_span, rounded, stage_style, DIM, FOCUS};
+use crate::ui::{badge, check_style, iso_age, marker_badge, md, review_span, rounded, stage_style, DIM, FOCUS};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
@@ -69,12 +69,7 @@ fn priority_icon(p: &str) -> (char, Color) {
 fn facts(app: &App, t: &Ticket) -> Vec<Line<'static>> {
     let (icon, color) = stage_style(&t.stage);
     let dim = |s: String| Span::from(s).fg(DIM);
-    let mut first = vec![Span::from(format!("{icon} {}", t.stage)).fg(color).bold()];
-    if let Some(m) = &t.marker {
-        first.push(Span::from("  "));
-        first.push(badge(m.trim_start_matches("● ").to_string(), if m.contains('●') { Color::Yellow } else { Color::Cyan }));
-    }
-    let mut lines = vec![Line::from(first)];
+    let mut lines = vec![Line::from([vec![Span::from(format!("{icon} {}  ", t.stage)).fg(color).bold()], marker_badge(t)].concat())];
     let mut kind = vec![];
     if !t.issue_type.is_empty() {
         let (i, c) = type_icon(&t.issue_type);
@@ -236,10 +231,6 @@ pub fn repos(t: &Ticket) -> Vec<RepoLine> {
         Some(p) if !p.repos.is_empty() => p.repos,
         _ => t.worktree.iter().map(|w| RepoLine { repo: t.root.clone().unwrap_or_default(), wt: w.clone(), ..Default::default() }).collect(),
     }
-}
-
-fn base(path: &str) -> String {
-    path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
 }
 
 /// The herdr status of the Claude pane in WT, if one runs there.

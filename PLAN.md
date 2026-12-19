@@ -18,7 +18,8 @@ devboard: a card board plus a lazygit-style detail view with 6 sidebar sections,
 7. [x] [6] Links: parent epic, issue links, sub-tasks. Enter selects the ticket or opens Jira.
 
 # Handoff
-- `acli workitem search` refuses `updated`, `parent`, `issuelinks`, `subtasks`. One `workitem view` per opened ticket gives them, with comments.
-- Sprint (`customfield_10020`) and story points (`customfield_10016`) IDs are not verified. Not used.
-- The PR query adds about 1.1 s to a load (2.9 s, was 1.8 s, measured). Option: fetch checks and threads per PR.
+- The PR query adds about 1.1 s to a load (2.9 s, was 1.8 s). Option: fetch checks and threads per PR.
+- git for the Repos section runs on the UI thread (56 ms for one repo, measured).
+- PR threads show only the first comment. Sprint and story points are not shown (field IDs unverified).
 - The user may drop the inbox (Activity tab) later.
+- Branch `spike/styles` is no longer needed.

@@ -94,7 +94,7 @@ pub fn badge(text: String, color: Color) -> Span<'static> {
     Span::from(format!(" {text} ")).fg(Color::Black).bg(color).bold()
 }
 
-fn marker_badge(t: &Ticket) -> Vec<Span<'static>> {
+pub fn marker_badge(t: &Ticket) -> Vec<Span<'static>> {
     marker(t).map(|(i, c, text)| badge(format!("{i} {text}"), c)).into_iter().collect()
 }
 

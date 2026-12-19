@@ -119,13 +119,11 @@ impl App {
         {
             let key = l.key.clone();
             let href = t.url.rsplit_once('/').map(|(site, _)| format!("{site}/{key}"));
-            let stage = self.board.as_ref().and_then(|b| b.tickets.iter().find(|x| x.key == key)).map(|x| x.stage.clone());
-            if let Some((col, row)) = stage.and_then(|s| {
-                let col = self.board.as_ref()?.stages.iter().position(|x| *x == s)?;
-                Some((col, self.column(col).iter().position(|x| x.key == key)?))
-            }) {
-                (self.col, self.row) = (col, row);
-                return self.go(0);
+            for col in 0..self.board.as_ref().map_or(0, |b| b.stages.len()) {
+                if let Some(row) = self.column(col).iter().position(|x| x.key == key) {
+                    (self.col, self.row) = (col, row);
+                    return self.go(0);
+                }
             }
             return href.map(|href| vec![Req::Act(Action::Link { id: "jira".into(), label: format!("Open {key}"), href })]).unwrap_or_default();
         }
