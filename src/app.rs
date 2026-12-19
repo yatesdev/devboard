@@ -25,6 +25,8 @@ pub enum Req {
     Act(Action),
     Edit(String, String),
     Hunk(String),
+    /// Show the PR at this URL in Hunk, with this cwd (empty means home).
+    HunkPr(String, String),
     /// Read the git state of these worktrees.
     Git(Vec<String>),
 }
@@ -198,6 +200,10 @@ impl App {
         }
         match code {
             KeyCode::Char('?') => self.help = Some(Help::default()),
+            KeyCode::Char('h') if self.open && self.section == 3 => {
+                let Some(p) = self.selected().and_then(|t| t.prs.get(self.item)) else { return vec![] };
+                return vec![Req::HunkPr(p.url.clone(), p.root.clone().unwrap_or_default())];
+            }
             KeyCode::Char(c @ ('e' | 'h')) if c == 'e' || self.open => {
                 let Some(t) = self.selected() else { return vec![] };
                 return match (&t.ticket_dir, c) {
@@ -318,7 +324,7 @@ fn spawn(req: Req, cfg: &Config, tx: &Sender<Msg>) {
                 Msg::Extra(key, x)
             }
             Req::Git(wts) => Msg::Git(wts.into_iter().filter_map(|w| crate::local::git_state(&w).map(|g| (w, g))).collect()),
-            Req::Act(_) | Req::Edit(..) | Req::Hunk(_) => return,
+            Req::Act(_) | Req::Edit(..) | Req::Hunk(_) | Req::HunkPr(..) => return,
         };
         let _ = tx.send(msg);
     });
@@ -365,6 +371,12 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                         }
                         Req::Hunk(dir) => {
                             if let Err(e) = crate::actions::run(&crate::actions::hunk(dir)) {
+                                app.error = Some(e);
+                            }
+                        }
+                        Req::HunkPr(url, dir) => {
+                            let dir = if dir.is_empty() { std::env::var("HOME").unwrap_or_default() } else { dir.clone() };
+                            if let Err(e) = crate::actions::run(&crate::actions::hunk_pr(url, &dir)) {
                                 app.error = Some(e);
                             }
                         }

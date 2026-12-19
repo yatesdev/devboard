@@ -1,4 +1,4 @@
-use devboard::actions::{bin, edited_prompt, hunk};
+use devboard::actions::{bin, edited_prompt, hunk, hunk_pr};
 use devboard::app::{App, Req};
 use devboard::edit::{edit, Edit};
 use devboard::model::*;
@@ -36,6 +36,8 @@ fn argv_of_e_and_h() {
     assert_eq!(edited_prompt("/t/A-1", "A-1"), [vec!["sh".to_string(), format!("{b}/prompt.sh"), "/t/A-1".into(), "/dev-flow-coordinate A-1 plan-edited".into()]]);
     assert_eq!(hunk("/t/A-1"), [vec!["sh".to_string(), format!("{b}/mux-herdr.sh"), "split".into(), "/t/A-1".into(),
         "hunk diff 4b825dc642cb6eb9a060e54bf8d69288fbee4904 --watch -- PLAN.md".into()]]);
+    assert_eq!(hunk_pr("https://g/o/r/pull/1", "/r"), [vec!["sh".to_string(), format!("{b}/mux-herdr.sh"), "split".into(), "/r".into(),
+        "GH_TOKEN=${GH_TOKEN:-$(gh auth token)} hunk gh pr 'https://g/o/r/pull/1'".into()]]);
 }
 
 #[test]

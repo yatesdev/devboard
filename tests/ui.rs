@@ -177,6 +177,7 @@ fn prs_section_and_card_ci() {
         assert!(s.contains(want), "missing {want:?} in\n{s}");
     }
     assert_eq!(a.key(KeyCode::Enter), vec![Req::Act(Action::Link { id: "pr".into(), label: "Open PR".into(), href: "p".into() })]);
+    assert_eq!(a.key(KeyCode::Char('h')), vec![Req::HunkPr("p".into(), String::new())], "h in PRs opens the PR in Hunk");
 }
 
 #[test]

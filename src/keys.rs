@@ -60,9 +60,13 @@ pub fn bindings(app: &App) -> Vec<Binding> {
             v.push(bind(k, Char(c), label(c, other), true, Some((k, short))));
         }
     }
+    let pr = app.open && app.section == 3 && app.selected().is_some_and(|t| !t.prs.is_empty());
+    if pr {
+        v.push(bind("h", Char('h'), "Open the PR in Hunk", false, Some(("h", "hunk"))));
+    }
     if app.selected().is_some_and(|t| t.ticket_dir.is_some()) {
         v.push(bind("e", Char('e'), "Edit PLAN.md in $EDITOR", true, Some(("e", "edit"))));
-        if app.open {
+        if app.open && !pr {
             v.push(bind("h", Char('h'), "Open PLAN.md in Hunk", true, Some(("h", "hunk"))));
         }
     }

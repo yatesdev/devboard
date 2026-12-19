@@ -111,6 +111,11 @@ pub fn hunk(dir: &str) -> Vec<Vec<String>> {
     vec![sh("mux-herdr.sh", &[s("split"), s(dir), format!("hunk diff {EMPTY_TREE} --watch -- PLAN.md")])]
 }
 
+/// Shows the PR in Hunk with no checkout. Private repos need a token, so it falls back to the `gh` token.
+pub fn hunk_pr(url: &str, dir: &str) -> Vec<Vec<String>> {
+    vec![sh("mux-herdr.sh", &[s("split"), s(dir), format!("GH_TOKEN=${{GH_TOKEN:-$(gh auth token)}} hunk gh pr {}", q(url))])]
+}
+
 fn root(args: &str) -> &str {
     args.split_once(" root=").map_or("", |(_, r)| r)
 }
