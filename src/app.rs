@@ -52,6 +52,11 @@ pub struct App {
     /// The last snapshot for notifications. The first network load sets it, so a start sends no old events.
     pub seen: Option<crate::notify::Snapshot>,
     pub events: Vec<(String, String)>,
+    /// The Claude panes from the last local refresh.
+    pub panes: Vec<crate::local::Pane>,
+    /// The git state of each worktree of the open ticket, by worktree path.
+    pub git: HashMap<String, crate::local::Git>,
+    pub git_due: bool,
 }
 
 impl App {
@@ -81,7 +86,35 @@ impl App {
 
     fn go(&mut self, section: usize) -> Vec<Req> {
         (self.section, self.item, self.scroll) = (section, 0, 0);
+        self.git_due = true;
         self.want_extra()
+    }
+
+    /// Reads the git state of each worktree of the open ticket.
+    pub fn refresh_git(&mut self) {
+        let Some(t) = self.selected().filter(|_| self.open) else { return };
+        for r in crate::detail::repos(t) {
+            if !r.wt.is_empty()
+                && let Some(g) = crate::local::git_state(&r.wt)
+            {
+                self.git.insert(r.wt, g);
+            }
+        }
+    }
+
+    /// The request of Enter on the selected row of the detail view.
+    fn enter(&mut self) -> Vec<Req> {
+        let Some(t) = self.selected() else { return vec![] };
+        if self.section == 2
+            && let Some(r) = crate::detail::repos(t).into_iter().nth(self.item)
+        {
+            if crate::detail::agent(self, &r.wt).is_none() {
+                self.error = Some(format!("no Claude session runs in {}", if r.wt.is_empty() { &r.repo } else { &r.wt }));
+                return vec![];
+            }
+            return vec![Req::Act(Action::Focus { id: "session".into(), label: "Go to session".into(), dir: r.wt })];
+        }
+        vec![]
     }
 
     /// Returns the action that KEY runs on the selected ticket: `s` start, `v` review, `c` coordinator, `o` Jira.
@@ -129,6 +162,7 @@ impl App {
             }
             KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('b') if self.open => self.open = false,
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
+            KeyCode::Enter if self.open => return self.enter(),
             KeyCode::Enter | KeyCode::Char('b') if !self.open && self.selected().is_some() => {
                 self.open = true;
                 return self.go(self.section);
@@ -234,6 +268,7 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
         let mut last = Instant::now();
         let mut last_local = Instant::now();
         let briefs = crate::local::briefs_dir();
+        app.panes = crate::local::panes();
         app.loading = true;
         spawn(Req::Board, &cfg, &tx);
         while !app.quit {
@@ -279,6 +314,10 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                     spawn(req, &cfg, &tx);
                 }
             }
+            if app.git_due {
+                app.git_due = false;
+                app.refresh_git();
+            }
             while let Ok(msg) = rx.try_recv() {
                 app.apply(msg);
             }
@@ -286,7 +325,10 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                 && let Some(b) = app.board.as_mut()
             {
                 last_local = Instant::now();
-                board::local(b, &cfg, &briefs, &crate::local::panes());
+                let panes = crate::local::panes();
+                board::local(b, &cfg, &briefs, &panes);
+                app.panes = panes;
+                app.git_due = true;
                 app.observe(false);
             }
             for (title, body) in std::mem::take(&mut app.events) {

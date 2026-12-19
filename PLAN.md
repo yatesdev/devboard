@@ -12,8 +12,8 @@ devboard: a card board plus a lazygit-style detail view with 6 sidebar sections,
 1. [x] Card board: style 2 cards with green focus, key bar, `b` and Enter open the detail view.
 2. [x] Detail frame and [1] Ticket: sections control the right panel. Priority, type, epic, updated.
 3. [x] [2] Plan: slices with ✔ ▶ ○ and a progress bar. Right panel PLAN.md. `e`, `h`.
-4. [>] [3] Repos: plan state, herdr agent status, commits ahead, dirty files. Enter opens the session.
-5. [ ] [4] PRs: CI checks, review decision, +/− lines, open threads. CI dot on the cards.
+4. [x] [3] Repos: plan state, herdr agent status, commits ahead, dirty files. Enter opens the session.
+5. [>] [4] PRs: CI checks, review decision, +/− lines, open threads. CI dot on the cards.
 6. [ ] [5] Activity │ Comments: inbox lines and Jira comments as section tabs, `[` and `]`.
 7. [ ] [6] Links: parent epic, issue links, sub-tasks. Enter selects the ticket or opens Jira.
 

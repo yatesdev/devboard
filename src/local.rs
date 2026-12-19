@@ -27,10 +27,12 @@ pub fn worktree(briefs: &Path, key: &str) -> Option<String> {
         })
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Default, Clone)]
 pub struct RepoLine {
     pub state: String,
     pub repo: String,
+    pub branch: String,
+    pub wt: String,
     pub last: String,
 }
 
@@ -49,7 +51,8 @@ pub fn parse_plan(text: &str) -> (Vec<RepoLine>, usize) {
             && let Some((state, fields)) = rest.split_once(']')
         {
             let f: Vec<&str> = fields.split('|').map(str::trim).collect();
-            repos.push(RepoLine { state: state.into(), repo: f[0].into(), last: f.get(4).unwrap_or(&"").to_string() });
+            let at = |i: usize| f.get(i).unwrap_or(&"").to_string();
+            repos.push(RepoLine { state: state.into(), repo: at(0), branch: at(1), wt: at(2), last: at(4) });
         }
     }
     (repos, read)
@@ -103,6 +106,30 @@ pub fn unread(inbox: &str, read: usize) -> Vec<(String, String)> {
             (f.len() == 4).then(|| (f[1].to_string(), f[2].to_string()))
         })
         .collect()
+}
+
+/// The git state of a worktree against its merge-base.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub struct Git {
+    pub ahead: usize,
+    pub dirty: usize,
+    pub log: Vec<String>,
+    pub stat: Vec<String>,
+}
+
+/// Returns the git state of WT. The merge-base comes from the `devflow-mb` file that dev-flow writes, else `origin/HEAD`.
+pub fn git_state(wt: &str) -> Option<Git> {
+    let git = |args: &[&str]| crate::source::run("git", &[&["-C", wt], args].concat()).ok();
+    let mb_file = git(&["rev-parse", "--git-path", "devflow-mb"])?;
+    let mb_path = Path::new(wt).join(mb_file.trim());
+    let mb = std::fs::read_to_string(mb_path).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty()).unwrap_or_else(|| "origin/HEAD".into());
+    let lines = |s: Option<String>| s.unwrap_or_default().lines().map(str::to_string).collect::<Vec<_>>();
+    Some(Git {
+        ahead: git(&["rev-list", "--count", &format!("{mb}..HEAD")]).and_then(|s| s.trim().parse().ok()).unwrap_or(0),
+        dirty: lines(git(&["status", "--porcelain"])).len(),
+        log: lines(git(&["log", "--format=%h %s (%cr)", &format!("{mb}..HEAD")])),
+        stat: lines(git(&["diff", "--stat", &mb])),
+    })
 }
 
 /// A Claude pane: its canonical cwd and its herdr `agent_status`.

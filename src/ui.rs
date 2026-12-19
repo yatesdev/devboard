@@ -130,6 +130,9 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
         if app.section == crate::detail::ACTIVITY {
             k.push(("[ ]", "tab"));
         }
+        if app.section == 2 {
+            k.push(("enter", "session"));
+        }
         k.push(("b", "board"));
         k
     } else {

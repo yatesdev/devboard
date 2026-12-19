@@ -1,6 +1,6 @@
 //! The detail view: sidebar sections at the left, the selected item of the focused section at the right.
 use crate::app::{App, Fetch};
-use crate::local::{parse_plan, parse_slices, slice_state, RepoLine, Slice};
+use crate::local::{canon, parse_plan, parse_slices, slice_state, RepoLine, Slice};
 use crate::model::{Extra, Link, Ticket};
 use crate::ui::{badge, iso_age, md, rounded, stage_style, DIM, FOCUS};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -100,6 +100,20 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
                 })
                 .collect()
         }),
+        2 => repos(t)
+            .iter()
+            .map(|r| {
+                let (icon, color) = state_style(&r.state);
+                let mut spans = vec![Span::from(format!("{icon} ")).fg(color), Span::from(format!("{:<16}", base(&r.repo))), agent_span(agent(app, &r.wt))];
+                if let Some(g) = app.git.get(&r.wt) {
+                    spans.push(Span::from(format!("  \u{f062}{}", g.ahead)).fg(Color::Cyan));
+                    if g.dirty > 0 {
+                        spans.push(Span::from(format!(" \u{f067}{}", g.dirty)).fg(Color::Yellow));
+                    }
+                }
+                Line::from(spans)
+            })
+            .collect(),
         3 => t
             .prs
             .iter()
@@ -132,6 +146,51 @@ fn plan(t: &Ticket) -> Option<Plan> {
     let (repos, _) = parse_plan(&text);
     let slices = parse_slices(&text);
     Some(Plan { text, repos, slices })
+}
+
+/// The repo sessions of T: the plan repo lines, else the worktree of the user's brief.
+pub fn repos(t: &Ticket) -> Vec<RepoLine> {
+    match plan(t) {
+        Some(p) if !p.repos.is_empty() => p.repos,
+        _ => t.worktree.iter().map(|w| RepoLine { repo: t.root.clone().unwrap_or_default(), wt: w.clone(), ..Default::default() }).collect(),
+    }
+}
+
+fn base(path: &str) -> String {
+    path.trim_end_matches('/').rsplit('/').next().unwrap_or(path).to_string()
+}
+
+/// The herdr status of the Claude pane in WT, if one runs there.
+pub fn agent<'a>(app: &'a App, wt: &str) -> Option<&'a str> {
+    let dir = canon(wt);
+    app.panes.iter().find(|(d, _)| *d == dir).map(|(_, s)| s.as_str())
+}
+
+fn agent_span(status: Option<&str>) -> Span<'static> {
+    match status {
+        Some("working") => Span::from("\u{f110} working").fg(Color::Cyan),
+        Some(s) => Span::from(format!("\u{f017} {s}")).fg(Color::Yellow),
+        None => Span::from("\u{f05e} no session").fg(DIM),
+    }
+}
+
+const STEPS: [&str; 5] = ["planned", "working", "review", "pr", "merged"];
+
+/// The plan states as a line of steps, with the current one marked.
+fn stepper(state: &str) -> Line<'static> {
+    let at = STEPS.iter().position(|s| *s == if state == "question" { "working" } else { state });
+    let mut spans = vec![];
+    for (i, step) in STEPS.iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::from(" ─ ").fg(DIM));
+        }
+        spans.push(match at {
+            Some(a) if i < a => Span::from(format!("\u{f00c} {step}")).fg(Color::Green),
+            Some(a) if i == a => Span::from(format!("\u{f192} {}", if state == "question" { "question" } else { step })).fg(Color::Yellow).bold(),
+            _ => Span::from(format!("\u{f10c} {step}")).fg(DIM),
+        });
+    }
+    Line::from(spans)
 }
 
 fn is_done(state: &str) -> bool {
@@ -177,6 +236,30 @@ fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'sta
     match s {
         0 => ("Description".into(), if t.description.is_empty() { none("No description.") } else { md(&t.description) }),
         1 => ("PLAN.md".into(), plan(t).map_or_else(|| none("No ticket folder. Press s to start the coordinator."), |p| md(&p.text))),
+        2 => match repos(t).into_iter().nth(item) {
+            Some(r) => {
+                let mut lines = vec![stepper(&r.state), Line::from("")];
+                lines.push(Line::from(vec![Span::from("session  ").fg(DIM), agent_span(agent(app, &r.wt))]));
+                if !r.wt.is_empty() {
+                    lines.push(Line::from(vec![Span::from("worktree ").fg(DIM), Span::from(r.wt.clone()).fg(Color::Gray)]));
+                }
+                if !r.last.is_empty() {
+                    lines.push(Line::from(vec![Span::from("last     ").fg(DIM), Span::from(r.last.clone())]));
+                }
+                if let Some(g) = app.git.get(&r.wt) {
+                    lines.extend([Line::from(""), Line::from(format!("\u{f417} Commits {}", g.ahead)).bold()]);
+                    lines.extend(g.log.iter().map(|l| {
+                        let (hash, rest) = l.split_once(' ').unwrap_or((l, ""));
+                        Line::from(vec![Span::from(format!("{hash} ")).fg(Color::Cyan), Span::from(rest.to_string())])
+                    }));
+                    lines.extend([Line::from(""), Line::from(format!("\u{f440} Changes, {} not committed", g.dirty)).bold()]);
+                    lines.extend(g.stat.iter().map(|l| Line::from(l.clone()).fg(Color::Gray)));
+                }
+                let branch = if r.branch.is_empty() { String::new() } else { format!(" · {}", r.branch) };
+                (format!("{}{branch}", base(&r.repo)), lines)
+            }
+            None => ("Repos".into(), none("No repo sessions. Press s to start the coordinator.")),
+        },
         3 => match t.prs.get(item) {
             Some(p) => (format!("{}#{}", p.repo, p.number), vec![Line::from(p.state.clone()), Line::from(p.url.clone()).fg(Color::Blue)]),
             None => ("PRs".into(), none("No pull requests.")),

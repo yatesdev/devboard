@@ -134,3 +134,25 @@ fn plan_section_shows_slices_and_progress() {
     }
     std::fs::remove_dir_all(&dir).unwrap();
 }
+
+#[test]
+fn repos_section_and_enter() {
+    let dir = std::env::temp_dir().join(format!("devboard-ui-repos-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("PLAN.md"), "# Repos\n- [review] /r/api | feat | /w/api | /b | ready\n- [planned] /r/web | feat | /w/web | /b |\n").unwrap();
+    let mut a = app();
+    a.board.as_mut().unwrap().tickets[0].ticket_dir = Some(dir.to_string_lossy().into());
+    a.panes = vec![(std::path::PathBuf::from("/w/api"), "idle".into())];
+    a.git.insert("/w/api".into(), devboard::local::Git { ahead: 3, dirty: 2, log: vec!["abc123 add rule (2 hours ago)".into()], stat: vec![] });
+    a.key(KeyCode::Enter);
+    a.key(KeyCode::Char('3'));
+    let s = screen(&a);
+    for want in ["api", "idle", "\u{f062}3", "\u{f067}2", "web", "no session", "api · feat", "review", "abc123 add rule", "Changes, 2 not committed"] {
+        assert!(s.contains(want), "missing {want:?} in\n{s}");
+    }
+    assert_eq!(a.key(KeyCode::Enter), vec![Req::Act(Action::Focus { id: "session".into(), label: "Go to session".into(), dir: "/w/api".into() })]);
+    a.key(KeyCode::Char('j'));
+    assert_eq!(a.key(KeyCode::Enter), vec![]);
+    assert_eq!(a.error.as_deref(), Some("no Claude session runs in /w/web"));
+    std::fs::remove_dir_all(&dir).unwrap();
+}

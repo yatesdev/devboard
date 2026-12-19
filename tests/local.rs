@@ -2,7 +2,7 @@ use devboard::local::*;
 use std::fs;
 
 fn repos(states: &[&str]) -> Vec<RepoLine> {
-    states.iter().map(|s| RepoLine { state: s.to_string(), repo: "/r/api".into(), last: String::new() }).collect()
+    states.iter().map(|s| RepoLine { state: s.to_string(), repo: "/r/api".into(), ..Default::default() }).collect()
 }
 
 #[test]
@@ -28,8 +28,8 @@ fn plan_and_inbox() {
     let (r, read) = parse_plan(plan);
     assert_eq!(read, 1);
     assert_eq!(r, vec![
-        RepoLine { state: "pr".into(), repo: "/r/platform-api".into(), last: "https://pr/1".into() },
-        RepoLine { state: "planned".into(), repo: "/r/web".into(), last: String::new() },
+        RepoLine { state: "pr".into(), repo: "/r/platform-api".into(), branch: "b".into(), wt: "/wt".into(), last: "https://pr/1".into() },
+        RepoLine { state: "planned".into(), repo: "/r/web".into(), branch: "b2".into(), ..Default::default() },
     ]);
     let inbox = "t1\t/r/api\tready\tdone\nt2\t/r/web\tquestion\twhich one?\tmore\nbad line\n";
     assert_eq!(unread(inbox, 1), vec![("/r/web".to_string(), "question".to_string())]);
@@ -75,4 +75,25 @@ fn slices_and_their_state() {
     assert_eq!(s[1].text, "web: second");
     let states: Vec<String> = s.iter().map(|s| slice_state(s, &repos)).collect();
     assert_eq!(states, ["pr", "working", "done", ""]);
+}
+
+#[test]
+fn git_state_counts_commits_and_changes() {
+    let wt = std::env::temp_dir().join(format!("devboard-git-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&wt);
+    fs::create_dir_all(&wt).unwrap();
+    let w = wt.to_string_lossy().to_string();
+    let git = |args: &[&str]| assert!(std::process::Command::new("git").args(["-C", &w, "-c", "user.name=t", "-c", "user.email=t@t"]).args(args).output().unwrap().status.success(), "{args:?}");
+    git(&["init", "-q"]);
+    git(&["commit", "-q", "--allow-empty", "-m", "base"]);
+    let base = String::from_utf8(std::process::Command::new("git").args(["-C", &w, "rev-parse", "HEAD"]).output().unwrap().stdout).unwrap();
+    fs::write(wt.join(".git/devflow-mb"), base).unwrap();
+    fs::write(wt.join("a.txt"), "a\n").unwrap();
+    git(&["add", "a.txt"]);
+    git(&["commit", "-q", "-m", "add a"]);
+    fs::write(wt.join("b.txt"), "b\n").unwrap();
+    let g = git_state(&w).unwrap();
+    assert_eq!((g.ahead, g.dirty, g.log.len()), (1, 1, 1));
+    assert!(g.log[0].contains("add a") && g.stat.last().unwrap().contains("1 file changed"), "{g:?}");
+    fs::remove_dir_all(&wt).unwrap();
 }
