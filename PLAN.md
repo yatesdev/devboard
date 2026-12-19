@@ -1,33 +1,22 @@
 # Goal
-A Rust Jira board TUI (`devboard`) that shows my tickets with their dev-flow state, starts coordinator sessions, and has a `--json` text mode.
-
-Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (branch `worktree-devboard-design` until merged).
+devboard: a card board plus a lazygit-style detail view with 6 sidebar sections, switched by `b`.
 
 # Contracts
-<!-- one line each, shared interfaces only. Link to detail. -->
-- `devboard --json` prints `Board` with the field names of `jira-incremental/types/index.d.ts`. Extra optional `Ticket` fields: `ticketDir`, `marker`.
-- Stages: `In Progress`, `Review: mine`, `Review: reviewer`. `hidden` is always 0.
-- Data only through `trait Tracker` (`me`, `search`, `comments`) and `trait CodeHost` (`prs`). One `acli`/`gh` implementation each.
-- Config: `${XDG_CONFIG_HOME:-~/.config}/devboard/config.toml` (`[jira]`, `[github]`, `[paths]`). Cache: `${XDG_CACHE_HOME:-~/.cache}/devboard/board.json`.
-- dev-flow scripts only from `${XDG_DATA_HOME:-~/.local/share}/claude-dev-flow/bin/` (`mux-herdr.sh`, `prompt.sh`, `coordinate.sh`).
-- Ticket folder: `<paths.tickets>/<KEY>/` with `PLAN.md` and `inbox.md`. The board never writes `PLAN.md` content itself.
-- Plan edit prompt: `/dev-flow-coordinate KEY plan-edited`, through `prompt.sh <ticket folder>`.
-- Actions: `kind` values `link`, `command`, `commands`, `prompt`, `note` (as `jira-act.py`, no `pick`), plus `focus`. `devboard act KEY [ID] [--dry-run]`.
+- `devboard --json`: new Ticket and Pr fields are additive, `#[serde(default)]`, so old caches and the mod still load.
+- Detail sections, in order: 1 Ticket, 2 Plan, 3 Repos, 4 PRs, 5 Activity │ Comments, 6 Links.
+- Detail keys: `1`-`6` or Tab section, `j`/`k` item, `J`/`K` scroll, `[`/`]` section tab, Enter item action.
+- Global keys: `b` board or detail, `c` coordinator, `s` `v` `o` `e` `r` `q` as before.
+- Look: rounded borders, green focus, Nerd Font icons. Reference code: branch `spike/styles`, `src/styles.rs`.
 
 # Slices
-<!-- [x] done, [>] current, [ ] open. Add as Na after N, do not renumber. -->
-1. [x] Text mode load: `devboard --json` from `acli` and `gh` through the traits, and the cache
-2. [x] Board TUI: stage columns, cards, refresh, cache age, ticket view with `Ticket` and `Comments` tabs, `devboard comments KEY`
-3. [x] Coordinator state: briefs, ticket folder, `PLAN.md` and `inbox.md` parse, `herdr agent list`, markers, `Plan` tab
-4. [x] Actions: `s`, `v`, `c`, `o`, `devboard act`, and `coordinate.sh` in dev-flow `bin/`
-5. [x] Plan edits: `e` and `h`, and the dev-flow `PLAN.md` write rule and `plan-edited` step
-6. [x] Notifications: `● waiting`, new review request, new PR feedback
-7. [x] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
+1. [x] Card board: style 2 cards with green focus, key bar, `b` and Enter open the detail view.
+2. [>] Detail frame and [1] Ticket: sections control the right panel. Priority, type, epic, updated.
+3. [ ] [2] Plan: slices with ✔ ▶ ○ and a progress bar. Right panel PLAN.md. `e`, `h`.
+4. [ ] [3] Repos: plan state, herdr agent status, commits ahead, dirty files. Enter opens the session.
+5. [ ] [4] PRs: CI checks, review decision, +/− lines, open threads. CI dot on the cards.
+6. [ ] [5] Activity │ Comments: inbox lines and Jira comments as section tabs, `[` and `]`.
+7. [ ] [6] Links: parent epic, issue links, sub-tasks. Enter selects the ticket or opens Jira.
 
 # Handoff
-<!-- open gaps only, max 5 bullets. Rewrite at each slice close. -->
-- Not merged: claude-dev-flow branch `worktree-devboard-design` (spec, `coordinate.sh` in `bin/`, `plan-edited`, 0.4.6) and claude-incremental branch `devboard-mod-switch` (0.5.0).
-- Not tested live: `s`, `v`, `c` (dry runs only), the `plan-edited` step in a coordinator, notifications, and `● waiting`.
-- Unverified: the Claude Code process `PATH` has `~/.local/share/cargo/bin`, so the mod finds `devboard`.
-- `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it.
-- Unverified: what `acli` prints for zero results. Empty output is read as `[]`.
+- Sprint (`customfield_10020`) and story points (`customfield_10016`) IDs are not verified. Not used.
+- The user may drop the inbox (Activity tab) later.

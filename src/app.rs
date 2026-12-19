@@ -114,9 +114,9 @@ impl App {
                 reqs.extend(self.want_comments());
                 return reqs;
             }
-            KeyCode::Char('q') | KeyCode::Esc if self.open => self.open = false,
+            KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('b') if self.open => self.open = false,
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
-            KeyCode::Enter if !self.open && self.selected().is_some() => {
+            KeyCode::Enter | KeyCode::Char('b') if !self.open && self.selected().is_some() => {
                 self.open = true;
                 self.scroll = 0;
                 return self.want_comments();

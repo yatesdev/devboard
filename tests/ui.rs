@@ -48,7 +48,7 @@ fn screen(app: &App) -> String {
 #[test]
 fn board_shows_three_columns_and_cards() {
     let s = screen(&app());
-    for want in ["In Progress (1)", "Review: mine (1)", "Review: reviewer (1)", "A-1 summary of A-1", "api#7 open ✎3", "q quit"] {
+    for want in ["In Progress  1", "Review: mine  1", "Review: reviewer  1", "A-1", "summary of A-1", "api#7 \u{f075} 3", "q quit"] {
         assert!(s.contains(want), "missing {want:?} in\n{s}");
     }
 }
@@ -60,7 +60,7 @@ fn ticket_view_and_comments_flow() {
     assert_eq!(a.selected().unwrap().key, "A-2");
     assert_eq!(a.key(KeyCode::Enter), vec![]);
     let s = screen(&a);
-    assert!(s.contains("A-2  summary of A-2") && s.contains("Goal") && s.contains("Do it"), "{s}");
+    assert!(s.contains("A-2 summary of A-2") && s.contains("Goal") && s.contains("Do it"), "{s}");
     assert_eq!(a.key(KeyCode::Tab), vec![Req::Comments("A-2".into())]);
     assert!(matches!(a.comments.get("A-2"), Some(Comments::Loading)));
     a.apply(Msg::Comments("A-2".into(), Ok(vec![CommentView { author: "Ann".into(), created: "2026-12-18T10:04:39.447-0500".into(), body: "looks **good**".into() }])));
@@ -72,6 +72,10 @@ fn ticket_view_and_comments_flow() {
     assert_eq!(a.key(KeyCode::Tab), vec![], "comments load one time only");
     a.loading = true;
     assert_eq!(a.key(KeyCode::Char('r')), vec![Req::Comments("A-2".into())], "no second board load while loading");
+    a.key(KeyCode::Char('b'));
+    assert!(!a.open && !a.quit);
+    a.key(KeyCode::Char('b'));
+    assert!(a.open);
     a.key(KeyCode::Esc);
     assert!(!a.open && !a.quit);
     a.key(KeyCode::Char('q'));
