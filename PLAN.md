@@ -22,12 +22,12 @@ Design: `claude-dev-flow/docs/superpowers/specs/2026-12-18-devboard-design.md` (
 4. [x] Actions: `s`, `v`, `c`, `o`, `devboard act`, and `coordinate.sh` in dev-flow `bin/`
 5. [x] Plan edits: `e` and `h`, and the dev-flow `PLAN.md` write rule and `plan-edited` step
 6. [x] Notifications: `● waiting`, new review request, new PR feedback
-7. [>] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
+7. [x] Mod switch: `register.tsx` in `jira-incremental` runs `devboard --json` and `devboard act`
 
 # Handoff
 <!-- open gaps only, max 5 bullets. Rewrite at each slice close. -->
-- The dev-flow changes are on claude-dev-flow branch `worktree-devboard-design` (spec, `coordinate.sh` in `bin/`, `plan-edited` step, version 0.4.6).
-- Slice 6 left: notifications were tested on fixtures only. herdr has no command that lists sent notifications.
-- Live actions (`s`, `v`, `c`) were tested as dry runs only. The `plan-edited` step was not run in a live coordinator.
-- `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it. `● waiting` was tested on fixtures only.
+- Not merged: claude-dev-flow branch `worktree-devboard-design` (spec, `coordinate.sh` in `bin/`, `plan-edited`, 0.4.6) and claude-incremental branch `devboard-mod-switch` (0.5.0).
+- Not tested live: `s`, `v`, `c` (dry runs only), the `plan-edited` step in a coordinator, notifications, and `● waiting`.
+- Unverified: the Claude Code process `PATH` has `~/.local/share/cargo/bin`, so the mod finds `devboard`.
+- `merged` in `# Repos` is read as `pr`, but the coordinator contract does not list it.
 - Unverified: what `acli` prints for zero results. Empty output is read as `[]`.
