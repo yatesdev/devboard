@@ -88,6 +88,7 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
                 marker: None,
                 priority: i.priority.clone(),
                 issue_type: i.issue_type.clone(),
+                local: Default::default(),
             })
         })
         .collect();
@@ -132,8 +133,17 @@ pub fn local(b: &mut Board, cfg: &Config, briefs: &Path, panes: &[crate::local::
             .as_deref()
             .and_then(|w| w.split_once("/.claude/worktrees/").map(|(r, _)| r.to_string()))
             .or_else(|| t.prs.iter().find_map(|p| p.root.clone()));
-        let state = crate::local::ticket_state(&tickets, &t.key, panes);
-        (t.ticket_dir, t.marker) = state.unzip();
+        let dir = tickets.join(&t.key);
+        let read = crate::local::Local::read(&dir);
+        (t.ticket_dir, t.marker) = read.as_ref().map(|l| (dir.to_string_lossy().into_owned(), l.marker(&dir, panes))).unzip();
+        let mut l = read.unwrap_or_default();
+        if l.repos.is_empty()
+            && let Some(w) = &t.worktree
+        {
+            l.repos = vec![crate::local::RepoLine { repo: t.root.clone().unwrap_or_default(), wt: w.clone(), ..Default::default() }];
+        }
+        l.agents = l.repos.iter().map(|r| crate::local::agent_status(panes, &r.wt)).collect();
+        t.local = l;
         t.actions = crate::actions::actions(t);
     }
 }

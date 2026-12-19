@@ -11,8 +11,9 @@ pub const FOCUS: Color = Color::Green;
 pub const DIM: Color = Color::DarkGray;
 const CARD: u16 = 5;
 
-pub fn age(at: SystemTime) -> String {
-    let s = SystemTime::now().duration_since(at).map_or(0, |d| d.as_secs());
+/// The time from AT to NOW, as `5s`, `3m`, `2h`, or `4d`. With no NOW, `0s`.
+pub fn age(at: SystemTime, now: Option<SystemTime>) -> String {
+    let s = now.and_then(|n| n.duration_since(at).ok()).map_or(0, |d| d.as_secs());
     match s {
         0..60 => format!("{s}s"),
         60..3600 => format!("{}m", s / 60),
@@ -168,7 +169,7 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
     if app.loading {
         right.push(Span::from("\u{f110} loading ").fg(Color::Yellow));
     } else if let Some(at) = app.loaded {
-        right.push(Span::from(format!("\u{f017} {}", age(at))).fg(DIM));
+        right.push(Span::from(format!("\u{f017} {}", age(at, app.now))).fg(DIM));
     }
     let right = Line::from(right);
     let [l, r] = Layout::horizontal([Constraint::Min(0), Constraint::Length(right.width() as u16 + 1)]).areas(area);

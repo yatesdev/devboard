@@ -1,6 +1,6 @@
 //! The detail view: sidebar sections at the left, the selected item of the focused section at the right.
 use crate::app::{App, Fetch};
-use crate::local::{base, canon, parse_inbox, parse_plan, parse_slices, slice_state, InboxLine, RepoLine, Slice};
+use crate::local::{base, slice_state, InboxLine, Local};
 use crate::model::{Extra, Link, Ticket};
 use crate::ui::{badge, check_style, iso_age, marker_badge, md, review_span, rounded, stage_style, DIM, FOCUS};
 use ratatui::layout::{Constraint, Layout, Rect};
@@ -43,8 +43,8 @@ fn on_board(app: &App, key: &str) -> bool {
     app.board.as_ref().is_some_and(|b| b.tickets.iter().any(|t| t.key == key))
 }
 
-fn when(iso: &str) -> String {
-    iso_age(iso).map(crate::ui::age).unwrap_or_else(|| iso.chars().take(10).collect())
+fn when(app: &App, iso: &str) -> String {
+    iso_age(iso).map(|at| crate::ui::age(at, app.now)).unwrap_or_else(|| iso.chars().take(10).collect())
 }
 
 fn type_icon(t: &str) -> (char, Color) {
@@ -84,7 +84,7 @@ fn facts(app: &App, t: &Ticket) -> Vec<Line<'static>> {
     }
     let mut who = vec![Span::from(format!("\u{f007} {}", t.assignee)).fg(Color::Gray)];
     match app.extra.get(&t.key) {
-        Some(Fetch::Ready(x)) if !x.updated.is_empty() => who.push(dim(format!("   \u{f017} {} ago", when(&x.updated)))),
+        Some(Fetch::Ready(x)) if !x.updated.is_empty() => who.push(dim(format!("   \u{f017} {} ago", when(app, &x.updated)))),
         Some(Fetch::Loading) => who.push(dim("   \u{f110}".into())),
         _ => {}
     }
@@ -117,11 +117,14 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
                 })
                 .collect()
         }),
-        2 => repos(t)
+        2 => t
+            .local
+            .repos
             .iter()
-            .map(|r| {
+            .enumerate()
+            .map(|(n, r)| {
                 let (icon, color) = state_style(&r.state);
-                let mut spans = vec![Span::from(format!("{icon} ")).fg(color), Span::from(format!("{:<16}", base(&r.repo))), agent_span(agent(app, &r.wt))];
+                let mut spans = vec![Span::from(format!("{icon} ")).fg(color), Span::from(format!("{:<16}", base(&r.repo))), agent_span(agent(t, n))];
                 if let Some(g) = app.git.get(&r.wt) {
                     spans.push(Span::from(format!("  \u{f062}{}", g.ahead)).fg(Color::Cyan));
                     if g.dirty > 0 {
@@ -154,14 +157,13 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
             })
             .collect(),
         ACTIVITY if app.sub == 0 => inbox(t)
-            .into_iter()
             .map(|(l, new)| {
                 let (icon, color) = kind_style(&l.kind);
-                let text = Span::from(l.text);
+                let text = Span::from(l.text.clone());
                 Line::from(vec![
                     Span::from(if new { "\u{f111} " } else { "  " }).fg(Color::Yellow),
                     Span::from(format!("{icon} ")).fg(color),
-                    Span::from(format!("{:>3} ", when(&l.time))).fg(DIM),
+                    Span::from(format!("{:>3} ", when(app, &l.time))).fg(DIM),
                     Span::from(format!("{} ", base(&l.repo))).fg(Color::Gray),
                     if new { text.bold() } else { text },
                 ])
@@ -171,7 +173,7 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
             Some(x) => x
                 .comments
                 .iter()
-                .map(|c| Line::from(vec![Span::from(c.author.clone()).fg(Color::Cyan), Span::from(format!("  {}", when(&c.created))).fg(DIM)]))
+                .map(|c| Line::from(vec![Span::from(c.author.clone()).fg(Color::Cyan), Span::from(format!("  {}", when(app, &c.created))).fg(DIM)]))
                 .collect(),
             _ => vec![],
         },
@@ -192,28 +194,14 @@ pub fn rows(app: &App, t: &Ticket, s: usize) -> Vec<Line<'static>> {
     }
 }
 
-struct Plan {
-    read: usize,
-    text: String,
-    repos: Vec<RepoLine>,
-    slices: Vec<Slice>,
-}
-
-fn plan(t: &Ticket) -> Option<Plan> {
-    let text = std::fs::read_to_string(std::path::Path::new(t.ticket_dir.as_ref()?).join("PLAN.md")).ok()?;
-    let (repos, read) = parse_plan(&text);
-    let slices = parse_slices(&text);
-    Some(Plan { read, text, repos, slices })
+/// The parsed plan of T, if it has a ticket folder.
+fn plan(t: &Ticket) -> Option<&Local> {
+    t.ticket_dir.as_ref().map(|_| &t.local)
 }
 
 /// The inbox lines of T, newest first, each with true when the coordinator has not read it.
-fn inbox(t: &Ticket) -> Vec<(InboxLine, bool)> {
-    let Some(dir) = &t.ticket_dir else { return vec![] };
-    let read = plan(t).map_or(0, |p| p.read);
-    let text = std::fs::read_to_string(std::path::Path::new(dir).join("inbox.md")).unwrap_or_default();
-    let mut lines: Vec<(InboxLine, bool)> = parse_inbox(&text).into_iter().enumerate().map(|(i, l)| (l, i >= read)).collect();
-    lines.reverse();
-    lines
+fn inbox(t: &Ticket) -> impl Iterator<Item = (&InboxLine, bool)> {
+    t.local.inbox.iter().enumerate().map(|(i, l)| (l, i >= t.local.read)).rev()
 }
 
 fn kind_style(kind: &str) -> (char, Color) {
@@ -225,18 +213,9 @@ fn kind_style(kind: &str) -> (char, Color) {
     }
 }
 
-/// The repo sessions of T: the plan repo lines, else the worktree of the user's brief.
-pub fn repos(t: &Ticket) -> Vec<RepoLine> {
-    match plan(t) {
-        Some(p) if !p.repos.is_empty() => p.repos,
-        _ => t.worktree.iter().map(|w| RepoLine { repo: t.root.clone().unwrap_or_default(), wt: w.clone(), ..Default::default() }).collect(),
-    }
-}
-
-/// The herdr status of the Claude pane in WT, if one runs there.
-pub fn agent<'a>(app: &'a App, wt: &str) -> Option<&'a str> {
-    let dir = canon(wt);
-    app.panes.iter().find(|(d, _)| *d == dir).map(|(_, s)| s.as_str())
+/// The herdr status of the Claude pane of repo I of T.
+fn agent(t: &Ticket, i: usize) -> Option<&str> {
+    t.local.agents.get(i).and_then(|a| a.as_deref())
 }
 
 fn agent_span(status: Option<&str>) -> Span<'static> {
@@ -334,7 +313,7 @@ pub fn state_style(state: &str) -> (char, Color) {
     }
 }
 
-fn progress(p: &Plan) -> Vec<Span<'static>> {
+fn progress(p: &Local) -> Vec<Span<'static>> {
     let total = p.slices.len();
     let done = p.slices.iter().filter(|s| is_done(&slice_state(s, &p.repos))).count();
     let fill = (done * 10).checked_div(total).unwrap_or(0);
@@ -351,8 +330,8 @@ fn main(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'stat
     let (name, lines) = panel(app, t, s, item);
     let Some(p) = plan(t).filter(|_| s == 1) else { return (name, lines) };
     let Some(from) = p.slices.get(item).map(|sel| sel.line) else { return (name, lines) };
-    let to = from + 1 + p.text.lines().skip(from + 1).take_while(|l| l.starts_with(' ')).count();
-    let src: Vec<&str> = p.text.lines().collect();
+    let to = from + 1 + p.plan.lines().skip(from + 1).take_while(|l| l.starts_with(' ')).count();
+    let src: Vec<&str> = p.plan.lines().collect();
     let hl = Style::new().bg(Color::Indexed(236));
     let block = md(&src[from..to].join("\n")).into_iter().map(|l| l.patch_style(hl));
     let lines = block.chain([Line::from("")]).chain(md(&src[to..].join("\n"))).collect();
@@ -363,11 +342,11 @@ fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'sta
     let none = |s: &str| vec![Line::from(s.to_string()).fg(DIM)];
     match s {
         0 => ("Description".into(), if t.description.is_empty() { none("No description.") } else { md(&t.description) }),
-        1 => ("PLAN.md".into(), plan(t).map_or_else(|| none("No ticket folder. Press s to start the coordinator."), |p| md(&p.text))),
-        2 => match repos(t).into_iter().nth(item) {
+        1 => ("PLAN.md".into(), plan(t).map_or_else(|| none("No ticket folder. Press s to start the coordinator."), |p| md(&p.plan))),
+        2 => match t.local.repos.get(item) {
             Some(r) => {
                 let mut lines = vec![stepper(&r.state), Line::from("")];
-                lines.push(Line::from(vec![Span::from("session  ").fg(DIM), agent_span(agent(app, &r.wt))]));
+                lines.push(Line::from(vec![Span::from("session  ").fg(DIM), agent_span(agent(t, item))]));
                 if !r.wt.is_empty() {
                     lines.push(Line::from(vec![Span::from("worktree ").fg(DIM), Span::from(r.wt.clone()).fg(Color::Gray)]));
                 }
@@ -392,14 +371,14 @@ fn panel(app: &App, t: &Ticket, s: usize, item: usize) -> (String, Vec<Line<'sta
             Some(p) => (format!("{}#{}{}", p.repo, p.number, if p.info.draft { " · draft" } else { "" }), pr_panel(p)),
             None => ("PRs".into(), none("No pull requests.")),
         },
-        ACTIVITY if app.sub == 0 => match inbox(t).into_iter().nth(item) {
+        ACTIVITY if app.sub == 0 => match inbox(t).nth(item) {
             Some((l, new)) => {
                 let (icon, color) = kind_style(&l.kind);
                 let mut head = vec![badge(format!("{icon} {}", l.kind), color), Span::from(format!("  {} ", base(&l.repo))).fg(Color::Gray)];
                 if new {
                     head.push(Span::from(" new").fg(Color::Yellow).bold());
                 }
-                (format!("{} ago · {}", when(&l.time), l.time), vec![Line::from(head), Line::from(""), Line::from(l.text)])
+                (format!("{} ago · {}", when(app, &l.time), l.time), vec![Line::from(head), Line::from(""), Line::from(l.text.clone())])
             }
             None => ("Activity".into(), none(if t.ticket_dir.is_some() { "No reports yet." } else { "No ticket folder. Press s to start the coordinator." })),
         },
@@ -448,7 +427,7 @@ fn title(app: &App, t: &Ticket, s: usize, focused: bool, count: usize) -> Line<'
         spans.push(Span::from(name.to_string()).bold().fg(if focused { FOCUS } else { Color::Gray }));
     }
     match plan(t).filter(|p| s == 1 && !p.slices.is_empty()) {
-        Some(p) => spans.extend(progress(&p)),
+        Some(p) => spans.extend(progress(p)),
         None if count > 0 && s != ACTIVITY => spans.push(Span::from(format!(" {count}")).fg(DIM)),
         None => {}
     }

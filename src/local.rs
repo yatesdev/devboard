@@ -58,7 +58,7 @@ pub fn parse_plan(text: &str) -> (Vec<RepoLine>, usize) {
     (repos, read)
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Default)]
 pub struct Slice {
     pub mark: char,
     pub text: String,
@@ -96,7 +96,7 @@ pub fn slice_state(s: &Slice, repos: &[RepoLine]) -> String {
         .unwrap_or_default()
 }
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone, Default)]
 pub struct InboxLine {
     pub time: String,
     pub repo: String,
@@ -210,13 +210,47 @@ pub fn marker(repos: &[RepoLine], unread: &[(String, String)], idle: bool) -> St
     }
 }
 
+/// The parsed coordinator files of a ticket. The local refresh reads them, so the view does no I/O.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Local {
+    pub plan: String,
+    pub repos: Vec<RepoLine>,
+    pub slices: Vec<Slice>,
+    pub read: usize,
+    pub inbox: Vec<InboxLine>,
+    /// The herdr status of the Claude pane in each repo worktree, in `repos` order.
+    pub agents: Vec<Option<String>>,
+}
+
+impl Local {
+    pub fn parse(plan: &str, inbox: &str) -> Local {
+        let (repos, read) = parse_plan(plan);
+        Local { plan: plan.into(), repos, slices: parse_slices(plan), read, inbox: parse_inbox(inbox), agents: vec![] }
+    }
+
+    /// Reads DIR/PLAN.md and DIR/inbox.md. None when PLAN.md is missing.
+    pub fn read(dir: &Path) -> Option<Local> {
+        let plan = std::fs::read_to_string(dir.join("PLAN.md")).ok()?;
+        Some(Local::parse(&plan, &std::fs::read_to_string(dir.join("inbox.md")).unwrap_or_default()))
+    }
+
+    /// The card marker. DIR is the ticket folder, where the coordinator pane runs.
+    pub fn marker(&self, dir: &Path, panes: &[Pane]) -> String {
+        let here = canon(&dir.to_string_lossy());
+        let unread: Vec<(String, String)> = self.inbox.iter().skip(self.read).map(|l| (l.repo.clone(), l.kind.clone())).collect();
+        marker(&self.repos, &unread, panes.iter().any(|(d, st)| *d == here && st == "idle"))
+    }
+}
+
+/// The herdr status of the Claude pane with cwd WT, if one runs there.
+pub fn agent_status(panes: &[Pane], wt: &str) -> Option<String> {
+    let dir = canon(wt);
+    panes.iter().find(|(d, _)| !wt.is_empty() && *d == dir).map(|(_, s)| s.clone())
+}
+
 /// Returns (ticketDir, marker) of KEY, or None when it has no ticket folder.
 pub fn ticket_state(tickets: &Path, key: &str, panes: &[Pane]) -> Option<(String, String)> {
     let dir = tickets.join(key);
-    let plan = std::fs::read_to_string(dir.join("PLAN.md")).ok()?;
-    let (repos, read) = parse_plan(&plan);
-    let inbox = std::fs::read_to_string(dir.join("inbox.md")).unwrap_or_default();
-    let here = canon(&dir.to_string_lossy());
-    let is_idle = panes.iter().any(|(d, st)| *d == here && st == "idle");
-    Some((dir.to_string_lossy().into_owned(), marker(&repos, &unread(&inbox, read), is_idle)))
+    let l = Local::read(&dir)?;
+    Some((dir.to_string_lossy().into_owned(), l.marker(&dir, panes)))
 }

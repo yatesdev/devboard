@@ -25,11 +25,14 @@ pub enum Req {
     Act(Action),
     Edit(String, String),
     Hunk(String),
+    /// Read the git state of these worktrees.
+    Git(Vec<String>),
 }
 
 pub enum Msg {
     Board(Result<Board, String>),
     Extra(String, Result<Extra, String>),
+    Git(Vec<(String, crate::local::Git)>),
 }
 
 /// The `?` help window: the selected row and the filter text. TYPING is true while `/` takes text.
@@ -60,11 +63,10 @@ pub struct App {
     /// The last snapshot for notifications. The first network load sets it, so a start sends no old events.
     pub seen: Option<crate::notify::Snapshot>,
     pub events: Vec<(String, String)>,
-    /// The Claude panes from the last local refresh.
-    pub panes: Vec<crate::local::Pane>,
     /// The git state of each worktree of the open ticket, by worktree path.
     pub git: HashMap<String, crate::local::Git>,
-    pub git_due: bool,
+    /// The time of the current loop. The run loop sets it, so the view and `apply` do not read the clock.
+    pub now: Option<SystemTime>,
     pub help: Option<Help>,
 }
 
@@ -95,33 +97,29 @@ impl App {
 
     fn go(&mut self, section: usize) -> Vec<Req> {
         (self.section, self.item, self.scroll) = (section, 0, 0);
-        self.git_due = true;
-        self.want_extra()
+        let mut reqs = self.want_extra();
+        reqs.extend(self.want_git());
+        reqs
     }
 
-    /// Reads the git state of each worktree of the open ticket.
-    pub fn refresh_git(&mut self) {
-        let Some(t) = self.selected().filter(|_| self.open) else { return };
-        for r in crate::detail::repos(t) {
-            if !r.wt.is_empty()
-                && let Some(g) = crate::local::git_state(&r.wt)
-            {
-                self.git.insert(r.wt, g);
-            }
-        }
+    /// The request for the git state of each worktree of the open ticket.
+    pub fn want_git(&self) -> Vec<Req> {
+        let Some(t) = self.selected().filter(|_| self.open) else { return vec![] };
+        let wts: Vec<String> = t.local.repos.iter().map(|r| r.wt.clone()).filter(|w| !w.is_empty()).collect();
+        if wts.is_empty() { vec![] } else { vec![Req::Git(wts)] }
     }
 
     /// The request of Enter on the selected row of the detail view.
     fn enter(&mut self) -> Vec<Req> {
         let Some(t) = self.selected() else { return vec![] };
         if self.section == 2
-            && let Some(r) = crate::detail::repos(t).into_iter().nth(self.item)
+            && let Some(r) = t.local.repos.get(self.item)
         {
-            if crate::detail::agent(self, &r.wt).is_none() {
+            if t.local.agents.get(self.item).cloned().flatten().is_none() {
                 self.error = Some(format!("no Claude session runs in {}", if r.wt.is_empty() { &r.repo } else { &r.wt }));
                 return vec![];
             }
-            return vec![Req::Act(Action::Focus { id: "session".into(), label: "Go to session".into(), dir: r.wt })];
+            return vec![Req::Act(Action::Focus { id: "session".into(), label: "Go to session".into(), dir: r.wt.clone() })];
         }
         if self.section == 5
             && let Some(l) = crate::detail::links(self, t).get(self.item)
@@ -283,7 +281,7 @@ impl App {
         match msg {
             Msg::Board(Ok(b)) => {
                 self.board = Some(b);
-                self.loaded = Some(SystemTime::now());
+                self.loaded = self.now;
                 self.loading = false;
                 self.error = None;
                 self.row = self.row.min(self.column(self.col).len().saturating_sub(1));
@@ -293,6 +291,7 @@ impl App {
                 self.loading = false;
                 self.error = Some(e);
             }
+            Msg::Git(states) => self.git.extend(states),
             Msg::Extra(key, Ok(x)) => {
                 self.extra.insert(key, Fetch::Ready(x));
             }
@@ -318,6 +317,7 @@ fn spawn(req: Req, cfg: &Config, tx: &Sender<Msg>) {
                 let x = board::extra(&AcliTracker, &key);
                 Msg::Extra(key, x)
             }
+            Req::Git(wts) => Msg::Git(wts.into_iter().filter_map(|w| crate::local::git_state(&w).map(|g| (w, g))).collect()),
             Req::Act(_) | Req::Edit(..) | Req::Hunk(_) => return,
         };
         let _ = tx.send(msg);
@@ -336,17 +336,18 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
         let mut last = Instant::now();
         let mut last_local = Instant::now();
         let briefs = crate::local::briefs_dir();
-        app.panes = crate::local::panes();
         app.loading = true;
         spawn(Req::Board, &cfg, &tx);
         while !app.quit {
+            app.now = Some(SystemTime::now());
             terminal.draw(|f| crate::ui::draw(f, &app))?;
             if event::poll(Duration::from_millis(250))?
                 && let Event::Key(k) = event::read()?
                 && k.kind == KeyEventKind::Press
             {
                 for req in app.key(k.code) {
-                    if let Req::Edit(dir, key) = &req {
+                    match &req {
+                        Req::Edit(dir, key) => {
                         ratatui::restore();
                         let res = crate::edit::edit(std::path::Path::new(dir), key, &crate::edit::editor());
                         terminal = ratatui::init();
@@ -361,30 +362,23 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                             },
                             Err(e) => app.error = Some(e),
                         }
-                        continue;
-                    }
-                    if let Req::Hunk(dir) = &req {
-                        if let Err(e) = crate::actions::run(&crate::actions::hunk(dir)) {
-                            app.error = Some(e);
                         }
-                        continue;
-                    }
-                    if let Req::Act(a) = &req {
-                        match crate::actions::plan(a, &cfg, &crate::local::panes()).and_then(|v| crate::actions::run(&v)) {
+                        Req::Hunk(dir) => {
+                            if let Err(e) = crate::actions::run(&crate::actions::hunk(dir)) {
+                                app.error = Some(e);
+                            }
+                        }
+                        Req::Act(a) => match crate::actions::plan(a, &cfg, &crate::local::panes()).and_then(|v| crate::actions::run(&v)) {
                             Ok(()) => app.notice = Some(format!("{}: done", a.label())),
                             Err(e) => app.error = Some(e),
+                        },
+                        Req::Board => {
+                            last = Instant::now();
+                            spawn(req, &cfg, &tx);
                         }
-                        continue;
+                        Req::Extra(_) | Req::Git(_) => spawn(req, &cfg, &tx),
                     }
-                    if req == Req::Board {
-                        last = Instant::now();
-                    }
-                    spawn(req, &cfg, &tx);
                 }
-            }
-            if app.git_due {
-                app.git_due = false;
-                app.refresh_git();
             }
             while let Ok(msg) = rx.try_recv() {
                 app.apply(msg);
@@ -395,8 +389,9 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
                 last_local = Instant::now();
                 let panes = crate::local::panes();
                 board::local(b, &cfg, &briefs, &panes);
-                app.panes = panes;
-                app.git_due = true;
+                for req in app.want_git() {
+                    spawn(req, &cfg, &tx);
+                }
                 app.observe(false);
             }
             for (title, body) in std::mem::take(&mut app.events) {

@@ -33,6 +33,8 @@ pub struct Ticket {
     pub priority: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub issue_type: String,
+    #[serde(skip)]
+    pub local: crate::local::Local,
 }
 
 /// A related Jira ticket. KIND is `parent`, `sub-task`, or the link name, for example `blocks` or `is blocked by`.
