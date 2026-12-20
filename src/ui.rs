@@ -1,5 +1,5 @@
 use crate::app::App;
-use crate::model::{Board, Ticket};
+use crate::model::Ticket;
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::{Color, Style, Stylize};
 use ratatui::text::{Line, Span};
@@ -75,6 +75,7 @@ pub fn stage_style(stage: &str) -> (char, Color) {
     match stage {
         "In Progress" => ('\u{f04b}', Color::Green),
         "Review: mine" => ('\u{f407}', Color::Blue),
+        "Review: others" => ('\u{f0c0}', Color::Cyan),
         _ => ('\u{f06e}', Color::Magenta),
     }
 }
@@ -176,9 +177,10 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
 }
 
 /// Kanban columns of cards. The selected card has a thick green border.
-fn board(f: &mut Frame, app: &App, b: &Board, area: Rect) {
-    let cols = Layout::horizontal(vec![Constraint::Ratio(1, b.stages.len().max(1) as u32); b.stages.len()]).spacing(1).split(area);
-    for (i, stage) in b.stages.iter().enumerate() {
+fn board(f: &mut Frame, app: &App, area: Rect) {
+    let stages = app.stages();
+    let cols = Layout::horizontal(vec![Constraint::Ratio(1, stages.len().max(1) as u32); stages.len()]).spacing(1).split(area);
+    for (i, stage) in stages.into_iter().enumerate() {
         let tickets = app.column(i);
         let (_, color) = stage_style(stage);
         let title = Line::from(vec![Span::from(format!(" {stage} ")).fg(color).bold(), badge(tickets.len().to_string(), color)]);
@@ -208,7 +210,7 @@ pub fn draw(f: &mut Frame, app: &App) {
     let [main, foot] = Layout::vertical([Constraint::Min(0), Constraint::Length(1)]).areas(f.area());
     match (&app.board, app.selected()) {
         (_, Some(t)) if app.open => crate::detail::draw(f, app, t, main),
-        (Some(b), _) => board(f, app, b, main),
+        (Some(_), _) => board(f, app, main),
         (None, _) => f.render_widget(Paragraph::new(if app.loading { "Loading…" } else { "No board. Press r." }), main),
     }
     keybar(f, app, foot);

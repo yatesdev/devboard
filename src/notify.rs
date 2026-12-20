@@ -19,7 +19,7 @@ pub fn snapshot(b: &Board) -> Snapshot {
         if t.stage == STAGES[2] {
             s.reviews.insert(t.key.clone());
         }
-        if t.stage == STAGES[0] || t.stage == STAGES[1] {
+        if (t.stage == STAGES[0] || t.stage == STAGES[1]) && !t.other {
             for p in &t.prs {
                 s.feedback.insert(p.url.clone(), p.changes + p.comments);
             }

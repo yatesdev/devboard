@@ -248,3 +248,24 @@ fn help_window_lists_filters_and_runs_keys() {
     assert!(a.help.is_none() && !a.quit, "esc closes only the window");
     assert!(screen(&a).contains("? keys"), "? in the key bar");
 }
+
+#[test]
+fn a_toggles_the_full_board() {
+    let mut a = app();
+    let b = a.board.as_mut().unwrap();
+    b.tickets.insert(0, Ticket { other: true, ..ticket("In Progress", "B-1") });
+    b.tickets.push(Ticket { other: true, ..ticket("Review: others", "B-2") });
+    let s = screen(&a);
+    assert!(!s.contains("B-1") && !s.contains("Review: others") && s.contains("a all"), "{s}");
+    assert_eq!(a.selected().unwrap().key, "A-1");
+    a.key(KeyCode::Char('a'));
+    let s = screen(&a);
+    assert!(s.contains("B-1") && s.contains("Review: others  1 ") && s.contains("a only me"), "{s}");
+    assert_eq!(a.selected().unwrap().key, "A-1", "the selection stays on the same ticket");
+    for _ in 0..3 {
+        a.key(KeyCode::Char('l'));
+    }
+    assert_eq!(a.selected().unwrap().key, "B-2");
+    a.key(KeyCode::Char('a'));
+    assert_eq!((a.col, a.selected().unwrap().key.as_str()), (2, "A-3"), "a hidden column moves the selection into the view");
+}

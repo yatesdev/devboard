@@ -3,7 +3,7 @@ use serde_json::json;
 
 fn cfg(repos: &str) -> Config {
     Config {
-        jira: Jira { reviewers_field: "Reviewers".into(), in_progress: "In Progress".into(), review: "Review and Test".into() },
+        jira: Jira { reviewers_field: "Reviewers".into(), in_progress: "In Progress".into(), review: "Review and Test".into(), projects: vec![] },
         github: Github { org: "O".into() },
         paths: Paths { repos: repos.into(), tickets: "/t".into() },
     }
@@ -152,4 +152,19 @@ fn gh_query_and_parse() {
     let checks: Vec<(&str, &str)> = i.checks.iter().map(|c| (c.name.as_str(), c.state.as_str())).collect();
     assert_eq!(checks, [("Build", "SUCCESS"), ("Test", "IN_PROGRESS"), ("lint", "FAILURE")]);
     assert_eq!(i.threads, [Thread { path: "b.kt".into(), line: None, author: "bob".into(), body: "why?".into() }]);
+}
+
+#[test]
+fn team_tickets_and_key_order() {
+    let c = cfg("/nowhere");
+    assert_eq!(board::team_jql(&c, &[]), None);
+    assert_eq!(
+        board::team_jql(&c, &["API".into(), "WEB".into()]).unwrap(),
+        "project in (API, WEB) AND status in (\"In Progress\", \"Review and Test\") ORDER BY key"
+    );
+    let other = |key: &str, status: &str| Issue { other: true, ..issue(key, status, "y") };
+    let issues = [issue("A-1000", "In Progress", "me@x"), issue("A-999", "In Progress", "me@x"), other("A-5", "In Progress"), other("A-6", "Review and Test")];
+    let b = board::build(&issues, "me@x", "x.net", "me", &[], &c);
+    let keys: Vec<(&str, &str, bool)> = b.tickets.iter().map(|t| (t.stage.as_str(), t.key.as_str(), t.other)).collect();
+    assert_eq!(keys, [("In Progress", "A-5", true), ("In Progress", "A-999", false), ("In Progress", "A-1000", false), ("Review: others", "A-6", true)]);
 }

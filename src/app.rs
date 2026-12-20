@@ -70,13 +70,33 @@ pub struct App {
     /// The time of the current loop. The run loop sets it, so the view and `apply` do not read the clock.
     pub now: Option<SystemTime>,
     pub help: Option<Help>,
+    /// True shows the full board, false only my tickets.
+    pub all: bool,
 }
 
 impl App {
+    /// The columns of the current view. Only the full view has the last stage.
+    pub fn stages(&self) -> Vec<&String> {
+        let Some(b) = &self.board else { return vec![] };
+        b.stages.iter().filter(|s| self.all || *s != crate::model::STAGES[3]).collect()
+    }
+
     pub fn column(&self, col: usize) -> Vec<&Ticket> {
         let Some(b) = &self.board else { return vec![] };
-        let Some(stage) = b.stages.get(col) else { return vec![] };
-        b.tickets.iter().filter(|t| &t.stage == stage).collect()
+        let Some(stage) = self.stages().get(col).copied() else { return vec![] };
+        b.tickets.iter().filter(|t| &t.stage == stage && (self.all || !t.other)).collect()
+    }
+
+    /// Moves the selection to KEY if the view shows it, else keeps the column and row in the view.
+    fn select(&mut self, key: Option<String>) {
+        for col in 0..self.stages().len() {
+            if let Some(row) = self.column(col).iter().position(|t| Some(&t.key) == key.as_ref()) {
+                (self.col, self.row) = (col, row);
+                return;
+            }
+        }
+        self.col = self.col.min(self.stages().len().saturating_sub(1));
+        self.row = self.row.min(self.column(self.col).len().saturating_sub(1));
     }
 
     pub fn selected(&self) -> Option<&Ticket> {
@@ -128,7 +148,7 @@ impl App {
         {
             let key = l.key.clone();
             let href = t.url.rsplit_once('/').map(|(site, _)| format!("{site}/{key}"));
-            for col in 0..self.board.as_ref().map_or(0, |b| b.stages.len()) {
+            for col in 0..self.stages().len() {
                 if let Some(row) = self.column(col).iter().position(|x| x.key == key) {
                     (self.col, self.row) = (col, row);
                     return self.go(0);
@@ -232,6 +252,11 @@ impl App {
                 reqs.extend(self.want_extra());
                 return reqs;
             }
+            KeyCode::Char('a') if !self.open => {
+                let key = self.selected().map(|t| t.key.clone());
+                self.all = !self.all;
+                self.select(key);
+            }
             KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('b') if self.open => self.open = false,
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
             KeyCode::Enter if self.open => return self.enter(),
@@ -259,7 +284,7 @@ impl App {
             KeyCode::Char('j') | KeyCode::Down => self.row = (self.row + 1).min(self.column(self.col).len().saturating_sub(1)),
             KeyCode::Char('k') | KeyCode::Up => self.row = self.row.saturating_sub(1),
             KeyCode::Char('l') | KeyCode::Right if !self.open => {
-                self.col = (self.col + 1).min(self.board.as_ref().map_or(0, |b| b.stages.len()).saturating_sub(1));
+                self.col = (self.col + 1).min(self.stages().len().saturating_sub(1));
                 self.row = 0;
             }
             KeyCode::Char('h') | KeyCode::Left if !self.open => {

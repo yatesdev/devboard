@@ -23,14 +23,14 @@ pub fn actions(t: &Ticket) -> Vec<Action> {
             None => Action::Note { id: s("feedback"), label: s("Address feedback: no worktree, start work first") },
         });
     }
-    if t.stage == STAGES[0] || t.stage == STAGES[1] {
+    if (t.stage == STAGES[0] && !t.other) || t.stage == STAGES[1] {
         let label = if t.ticket_dir.is_some() { "Resume coordinator" } else { "Start coordinator" };
         out.push(Action::Command { id: s("start"), label: s(label), command: s(COORDINATE), args: t.key.clone(), label_ws: t.key.clone() });
     }
     if let Some(dir) = &t.ticket_dir {
         out.push(Action::Focus { id: s("coordinator"), label: s("Go to coordinator"), dir: dir.clone() });
     }
-    if t.stage == STAGES[2] {
+    if t.stage == STAGES[2] || t.stage == STAGES[3] {
         let live: Vec<_> = t.prs.iter().filter(|p| p.state == "open").collect();
         let cloned: Vec<_> = live.iter().filter(|p| p.root.is_some()).collect();
         let ws = |p: &crate::model::Pr| format!("review-{}-{}", p.repo, p.number);

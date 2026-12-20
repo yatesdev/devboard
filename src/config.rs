@@ -13,6 +13,9 @@ pub struct Jira {
     pub reviewers_field: String,
     pub in_progress: String,
     pub review: String,
+    /// The projects of the full view. Empty means the projects of my tickets.
+    #[serde(default)]
+    pub projects: Vec<String>,
 }
 
 #[derive(Deserialize, Clone)]

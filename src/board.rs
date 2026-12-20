@@ -27,7 +27,7 @@ pub fn stage(issue: &Issue, email: &str, cfg: &Config) -> Option<&'static str> {
     if issue.status == cfg.jira.in_progress {
         Some(STAGES[0])
     } else if issue.status == cfg.jira.review {
-        Some(if issue.assignee_email.as_deref() == Some(email) { STAGES[1] } else { STAGES[2] })
+        Some(if issue.other { STAGES[3] } else if issue.assignee_email.as_deref() == Some(email) { STAGES[1] } else { STAGES[2] })
     } else {
         None
     }
@@ -38,6 +38,26 @@ pub fn jql(cfg: &Config) -> String {
         "(status = \"{}\" AND assignee = currentUser()) OR (status = \"{}\" AND (assignee = currentUser() OR {} = currentUser())) ORDER BY key",
         cfg.jira.in_progress, cfg.jira.review, cfg.jira.reviewers_field
     )
+}
+
+/// The JQL of the full view: all tickets in the board statuses of PROJECTS. None if PROJECTS is empty.
+pub fn team_jql(cfg: &Config, projects: &[String]) -> Option<String> {
+    (!projects.is_empty()).then(|| {
+        format!(
+            "project in ({}) AND status in (\"{}\", \"{}\") ORDER BY key",
+            projects.join(", "),
+            cfg.jira.in_progress,
+            cfg.jira.review
+        )
+    })
+}
+
+/// Sorts `API-999` before `API-1000`: by project, then by number.
+pub fn key_order(key: &str) -> (&str, u64) {
+    match key.rsplit_once('-') {
+        Some((p, n)) => (p, n.parse().unwrap_or(0)),
+        None => (key, 0),
+    }
 }
 
 fn checkout(repos: &Path, repo: &str) -> Option<String> {
@@ -88,13 +108,14 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
                 marker: None,
                 priority: i.priority.clone(),
                 issue_type: i.issue_type.clone(),
+                other: i.other,
                 local: Default::default(),
             })
         })
         .collect();
     tickets.sort_by(|a, b| {
         let idx = |s: &str| STAGES.iter().position(|x| *x == s);
-        (idx(&a.stage), &a.key).cmp(&(idx(&b.stage), &b.key))
+        (idx(&a.stage), key_order(&a.key)).cmp(&(idx(&b.stage), key_order(&b.key)))
     });
     let mut repos: Vec<String> = std::fs::read_dir(&repos_dir)
         .into_iter()
@@ -115,7 +136,18 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
 
 pub fn load(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<Board, String> {
     let me = tracker.me()?;
-    let issues = tracker.search(&jql(cfg))?;
+    let mut issues = tracker.search(&jql(cfg))?;
+    let mut projects = cfg.jira.projects.clone();
+    if projects.is_empty() {
+        projects = issues.iter().filter_map(|i| i.key.rsplit_once('-')).map(|(p, _)| p.to_string()).collect();
+        projects.sort();
+        projects.dedup();
+    }
+    if let Some(q) = team_jql(cfg, &projects) {
+        let mine: std::collections::HashSet<String> = issues.iter().map(|i| i.key.clone()).collect();
+        let team = tracker.search(&q)?;
+        issues.extend(team.into_iter().filter(|i| !mine.contains(&i.key)).map(|i| Issue { other: true, ..i }));
+    }
     let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
     let (login, prs) = host.prs(&keys)?;
     let mut b = build(&issues, &me.email, &me.site, &login, &prs, cfg);

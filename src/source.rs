@@ -15,6 +15,8 @@ pub struct Issue {
     pub description: Option<Value>,
     pub priority: String,
     pub issue_type: String,
+    /// True for a ticket of the team search that is not in my search.
+    pub other: bool,
 }
 
 #[derive(Clone, Default)]

@@ -32,6 +32,7 @@ pub fn parse_search(out: &str) -> Result<Vec<Issue>, String> {
                 description: Some(f["description"].clone()).filter(|d| !d.is_null()),
                 priority: s(&f["priority"]["name"]).unwrap_or_default(),
                 issue_type: s(&f["issuetype"]["name"]).unwrap_or_default(),
+                other: false,
             }
         })
         .collect())

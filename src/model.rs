@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-pub const STAGES: [&str; 3] = ["In Progress", "Review: mine", "Review: reviewer"];
+/// The last stage holds the review tickets of other people. Only the full view shows it.
+pub const STAGES: [&str; 4] = ["In Progress", "Review: mine", "Review: reviewer", "Review: others"];
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -33,6 +34,9 @@ pub struct Ticket {
     pub priority: String,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub issue_type: String,
+    /// True when the ticket is not assigned to me and I am not its reviewer. Only the full view shows it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub other: bool,
     #[serde(skip)]
     pub local: crate::local::Local,
 }
