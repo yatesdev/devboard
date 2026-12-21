@@ -33,7 +33,10 @@ pub fn actions(t: &Ticket) -> Vec<Action> {
     if t.stage == STAGES[2] || t.stage == STAGES[3] {
         let live: Vec<_> = t.prs.iter().filter(|p| p.state == "open").collect();
         let cloned: Vec<_> = live.iter().filter(|p| p.root.is_some()).collect();
-        let ws = |p: &crate::model::Pr| format!("review-{}-{}", t.key, p.repo);
+        let ws = |p: &crate::model::Pr| match live.iter().filter(|o| o.repo == p.repo).count() {
+            1 => format!("review-{}-{}", t.key, p.repo),
+            _ => format!("review-{}-{}-{}", t.key, p.repo, p.number),
+        };
         let args = |p: &crate::model::Pr| format!("{} root={}", p.url, p.root.clone().unwrap_or_default());
         if cloned.len() > 1 {
             out.push(Action::Commands {
@@ -44,7 +47,7 @@ pub fn actions(t: &Ticket) -> Vec<Action> {
                 label_ws: cloned.iter().map(|p| ws(p)).collect(),
             });
         }
-        for p in live {
+        for p in &live {
             let name = format!("{}#{}", p.repo, p.number);
             out.push(if p.root.is_some() {
                 Action::Command { id: format!("review-{name}"), label: format!("Review {name}"), command: s(REVIEW), args: args(p), label_ws: ws(p) }
