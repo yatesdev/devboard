@@ -171,7 +171,7 @@ impl App {
         match key {
             's' => by("start"),
             'c' => by("coordinator"),
-            'O' => by("jira"),
+            'o' => by("jira"),
             'v' => by("review-all").or_else(|| acts.iter().find(|a| matches!(a, Action::Command { id, .. } if id.starts_with("review-")))),
             _ => None,
         }
@@ -235,7 +235,7 @@ impl App {
                     }
                 };
             }
-            KeyCode::Char(c @ ('s' | 'v' | 'c' | 'O')) => {
+            KeyCode::Char(c @ ('s' | 'v' | 'c' | 'o')) => {
                 return match self.action(c) {
                     Some(a) => vec![Req::Act(a.clone())],
                     None => {
@@ -252,7 +252,7 @@ impl App {
                 reqs.extend(self.want_extra());
                 return reqs;
             }
-            KeyCode::Char('o') if !self.open => {
+            KeyCode::Char('a') if !self.open => {
                 let key = self.selected().map(|t| t.key.clone());
                 self.all = !self.all;
                 self.select(key);

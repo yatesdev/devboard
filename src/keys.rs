@@ -54,10 +54,10 @@ pub fn bindings(app: &App) -> Vec<Binding> {
         v.push(bind("enter", Enter, "Open the ticket", false, Some(("enter", "open"))));
         v.push(bind("b", Char('b'), "Open the ticket", false, None));
         let (desc, short) = if app.all { ("Show only my tickets", "only me") } else { ("Show all tickets of the board", "all") };
-        v.push(bind("o", Char('o'), desc, false, Some(("o", short))));
+        v.push(bind("a", Char('a'), desc, false, Some(("a", short))));
     }
     let label = |c: char, other: &str| app.action(c).map_or(other.to_string(), |a| a.label().to_string());
-    for (k, c, short, other) in [("s", 's', "start", ""), ("v", 'v', "review", ""), ("c", 'c', "coordinator", "Go to the coordinator"), ("O", 'O', "jira", "")] {
+    for (k, c, short, other) in [("s", 's', "start", ""), ("v", 'v', "review", ""), ("c", 'c', "coordinator", "Go to the coordinator"), ("o", 'o', "jira", "")] {
         if c == 'c' || app.action(c).is_some() {
             v.push(bind(k, Char(c), label(c, other), true, Some((k, short))));
         }
