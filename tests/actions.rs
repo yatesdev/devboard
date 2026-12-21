@@ -72,8 +72,8 @@ fn argv_for_each_key() {
     let mut rev = t("A-2", "Review: reviewer");
     rev.prs = vec![pr("api", 7, "open", true), pr("ui", 11, "open", true)];
     let all = plan(&actions(&rev)[1], &cfg(), &[]).unwrap();
-    assert_eq!(all.iter().map(|v| (v[3].as_str(), v[4].as_str())).collect::<Vec<_>>(), [("/r/api", "review-api-7"), ("/r/ui", "review-ui-11")]);
-    assert_eq!(all[0][5], "claude --name 'review-api-7' '/dev-flow:dev-flow-pr-review https://gh/api/7 root=/r/api'");
+    assert_eq!(all.iter().map(|v| (v[3].as_str(), v[4].as_str())).collect::<Vec<_>>(), [("/r/api", "review-A-2-api"), ("/r/ui", "review-A-2-ui")]);
+    assert_eq!(all[0][5], "claude --name 'review-A-2-api' '/dev-flow:dev-flow-pr-review https://gh/api/7 root=/r/api'");
 
     let mut mine = t("A-4", "Review: mine");
     mine.worktree = Some("/w".into());

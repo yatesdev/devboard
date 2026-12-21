@@ -33,7 +33,7 @@ pub fn actions(t: &Ticket) -> Vec<Action> {
     if t.stage == STAGES[2] || t.stage == STAGES[3] {
         let live: Vec<_> = t.prs.iter().filter(|p| p.state == "open").collect();
         let cloned: Vec<_> = live.iter().filter(|p| p.root.is_some()).collect();
-        let ws = |p: &crate::model::Pr| format!("review-{}-{}", p.repo, p.number);
+        let ws = |p: &crate::model::Pr| format!("review-{}-{}", t.key, p.repo);
         let args = |p: &crate::model::Pr| format!("{} root={}", p.url, p.root.clone().unwrap_or_default());
         if cloned.len() > 1 {
             out.push(Action::Commands {
