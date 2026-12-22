@@ -47,7 +47,7 @@ fn keys_need_a_ticket_folder() {
         worktree: None, root: None, description: String::new(), actions: vec![], ticket_dir: dir.map(Into::into), marker: None,
         ..Default::default()
     };
-    let board = |dir| Board { stages: STAGES.iter().map(|s| s.to_string()).collect(), tickets: vec![t(dir)], hidden: 0, repos_dir: "/r".into(), repos: vec![] };
+    let board = |dir| Board { stages: STAGES.iter().map(|s| s.to_string()).collect(), tickets: vec![t(dir)], hidden: 0, repos_dir: "/r".into(), repos: vec![], warnings: vec![] };
     let mut a = App { board: Some(board(None)), ..App::default() };
     assert_eq!(a.key(KeyCode::Char('e')), vec![]);
     assert!(a.error.as_deref().unwrap().contains("no ticket folder"));

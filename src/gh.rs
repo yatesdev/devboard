@@ -110,7 +110,7 @@ impl CodeHost for GhCodeHost {
             return Ok((String::new(), vec![]));
         }
         let q = format!("query={}", query(&self.org, keys));
-        let out = run("gh", &["api", "graphql", "-f", &q]).map_err(|e| format!("{e}. Run `gh auth login`"))?;
+        let out = run("gh", &["api", "graphql", "-f", &q]).map_err(|e| if e.contains("401") { format!("{e}. Run `gh auth login`") } else { e })?;
         parse(&out)
     }
 }

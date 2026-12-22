@@ -11,6 +11,9 @@ pub struct Board {
     pub hidden: u32,
     pub repos_dir: String,
     pub repos: Vec<String>,
+    /// The sources that failed in a load that still gave a board.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
 }
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Default)]

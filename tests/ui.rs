@@ -32,6 +32,7 @@ fn app() -> App {
             hidden: 0,
             repos_dir: "/r".into(),
             repos: vec![],
+            warnings: vec![],
         }),
         ..App::default()
     }
@@ -284,4 +285,12 @@ fn ready_for_release_lists_one_card_for_each_repo() {
     for want in ["Ready for Release  3 ", " web "] {
         assert!(s.contains(want), "missing {want:?} in\n{s}");
     }
+}
+
+#[test]
+fn board_warnings_show_in_the_key_bar() {
+    let mut a = app();
+    a.board.as_mut().unwrap().warnings = vec!["no PRs: gh api: HTTP 502".into()];
+    let s = screen(&a);
+    assert!(s.contains("\u{f071} no PRs: gh api: HTTP 502"), "{s}");
 }

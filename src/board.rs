@@ -54,6 +54,22 @@ pub fn team_jql(cfg: &Config, projects: &[String]) -> Option<String> {
     })
 }
 
+/// The projects of the full view: `jira.projects`, else the projects of my tickets. Release tickets are not mine.
+pub fn projects(cfg: &Config, issues: &[Issue]) -> Vec<String> {
+    if !cfg.jira.projects.is_empty() {
+        return cfg.jira.projects.clone();
+    }
+    let mut out: Vec<String> = issues
+        .iter()
+        .filter(|i| i.status != cfg.jira.release)
+        .filter_map(|i| i.key.rsplit_once('-'))
+        .map(|(p, _)| p.to_string())
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
 /// Sorts `API-999` before `API-1000`: by project, then by number.
 pub fn key_order(key: &str) -> (&str, u64) {
     match key.rsplit_once('-') {
@@ -133,28 +149,36 @@ pub fn build(issues: &[Issue], email: &str, site: &str, me: &str, prs: &[GhPr], 
         hidden: 0,
         repos_dir: repos_dir.to_string_lossy().into_owned(),
         repos,
+        warnings: vec![],
     }
 }
 
 pub fn load(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<Board, String> {
-    let me = tracker.me()?;
-    let mut issues = tracker.search(&jql(cfg))?;
-    let mut projects = cfg.jira.projects.clone();
-    if projects.is_empty() {
-        projects = issues.iter().filter_map(|i| i.key.rsplit_once('-')).map(|(p, _)| p.to_string()).collect();
-        projects.sort();
-        projects.dedup();
-    }
-    if let Some(q) = team_jql(cfg, &projects) {
-        let mine: std::collections::HashSet<String> = issues.iter().map(|i| i.key.clone()).collect();
-        let team = tracker.search(&q)?;
-        issues.extend(team.into_iter().filter(|i| !mine.contains(&i.key)).map(|i| Issue { other: true, ..i }));
-    }
-    let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
-    let (login, prs) = host.prs(&keys)?;
-    let mut b = build(&issues, &me.email, &me.site, &login, &prs, cfg);
+    let mut b = fetch(cfg, tracker, host)?;
     local(&mut b, cfg, &crate::local::briefs_dir(), &crate::local::panes());
     Ok(b)
+}
+
+/// The board from the tracker and the code host. Only my own search is necessary: a failed team search or PR search gives a warning.
+pub fn fetch(cfg: &Config, tracker: &dyn Tracker, host: &dyn CodeHost) -> Result<Board, String> {
+    let me = tracker.me()?;
+    let mut issues = tracker.search(&jql(cfg))?;
+    let mut warnings = vec![];
+    if let Some(q) = team_jql(cfg, &projects(cfg, &issues)) {
+        match tracker.search(&q) {
+            Ok(team) => {
+                let mine: std::collections::HashSet<String> = issues.iter().map(|i| i.key.clone()).collect();
+                issues.extend(team.into_iter().filter(|i| !mine.contains(&i.key)).map(|i| Issue { other: true, ..i }));
+            }
+            Err(e) => warnings.push(format!("no team tickets: {e}")),
+        }
+    }
+    let keys: Vec<String> = issues.iter().map(|i| i.key.clone()).collect();
+    let (login, prs) = host.prs(&keys).unwrap_or_else(|e| {
+        warnings.push(format!("no PRs: {e}"));
+        Default::default()
+    });
+    Ok(Board { warnings, ..build(&issues, &me.email, &me.site, &login, &prs, cfg) })
 }
 
 /// Fills the local state of each ticket: worktree, root, ticket folder, and marker. No network call.
@@ -203,6 +227,6 @@ pub fn save(b: &Board) -> Result<(), String> {
 /// Returns the cached board and the time of its last write.
 pub fn cached() -> Option<(Board, std::time::SystemTime)> {
     let path = crate::config::cache_path();
-    let board = serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()?;
+    let board = Board { warnings: vec![], ..serde_json::from_str(&std::fs::read_to_string(&path).ok()?).ok()? };
     Some((board, std::fs::metadata(&path).ok()?.modified().ok()?))
 }

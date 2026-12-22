@@ -12,7 +12,7 @@ fn t(key: &str, stage: &str, marker: Option<&str>, fb: u32) -> Ticket {
 }
 
 fn board(tickets: Vec<Ticket>) -> Board {
-    Board { stages: STAGES.iter().map(|s| s.to_string()).collect(), tickets, hidden: 0, repos_dir: "/r".into(), repos: vec![] }
+    Board { stages: STAGES.iter().map(|s| s.to_string()).collect(), tickets, hidden: 0, repos_dir: "/r".into(), repos: vec![], warnings: vec![] }
 }
 
 #[test]

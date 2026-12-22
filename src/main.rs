@@ -30,6 +30,9 @@ fn main() {
             if let Err(e) = board::save(&b) {
                 eprintln!("devboard: {e}");
             }
+            for w in &b.warnings {
+                eprintln!("devboard: warning: {w}");
+            }
             println!("{}", serde_json::to_string(&b).expect("board serializes"));
         }
         Some("act") => {

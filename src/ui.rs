@@ -165,6 +165,8 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
         right.push(Span::from(format!("\u{f071} {e} ")).fg(Color::Red));
     } else if let Some(n) = &app.notice {
         right.push(Span::from(format!("\u{f00c} {n} ")).fg(Color::Green));
+    } else if let Some(b) = app.board.as_ref().filter(|b| !b.warnings.is_empty()) {
+        right.push(Span::from(format!("\u{f071} {} ", b.warnings.join(" · "))).fg(Color::Yellow));
     }
     if app.loading {
         right.push(Span::from("\u{f110} loading ").fg(Color::Yellow));

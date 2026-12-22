@@ -112,7 +112,7 @@ fn json_fields_match_the_mod_types() {
         ticket_dir: None, marker: None,
         ..Default::default()
     };
-    let b = Board { stages: vec![], tickets: vec![t], hidden: 0, repos_dir: "/r".into(), repos: vec![] };
+    let b = Board { stages: vec![], tickets: vec![t], hidden: 0, repos_dir: "/r".into(), repos: vec![], warnings: vec![] };
     let v = serde_json::to_value(&b).unwrap();
     let keys = |o: &serde_json::Value| { let mut k: Vec<String> = o.as_object().unwrap().keys().cloned().collect(); k.sort(); k };
     assert_eq!(keys(&v), ["hidden", "repos", "reposDir", "stages", "tickets"]);
@@ -162,9 +162,38 @@ fn team_tickets_and_key_order() {
         board::team_jql(&c, &["API".into(), "WEB".into()]).unwrap(),
         "project in (API, WEB) AND status in (\"In Progress\", \"Review and Test\") ORDER BY key"
     );
+    let mine = [issue("A-1", "In Progress", "me@x"), issue("D-1", "Ready for Release", "y"), issue("B-1", "Review and Test", "y")];
+    assert_eq!(board::projects(&c, &mine), ["A", "B"], "release tickets add no project");
     let other = |key: &str, status: &str| Issue { other: true, ..issue(key, status, "y") };
     let issues = [issue("A-1000", "In Progress", "me@x"), issue("A-999", "In Progress", "me@x"), other("A-5", "In Progress"), other("A-6", "Review and Test")];
     let b = board::build(&issues, "me@x", "x.net", "me", &[], &c);
     let keys: Vec<(&str, &str, bool)> = b.tickets.iter().map(|t| (t.stage.as_str(), t.key.as_str(), t.other)).collect();
     assert_eq!(keys, [("In Progress", "A-5", true), ("In Progress", "A-999", false), ("In Progress", "A-1000", false), ("Review: others", "A-6", true)]);
+}
+
+struct Fake;
+
+impl Tracker for Fake {
+    fn me(&self) -> Result<Me, String> {
+        Ok(Me { email: "me@x".into(), site: "x.net".into() })
+    }
+    fn search(&self, jql: &str) -> Result<Vec<Issue>, String> {
+        if jql.starts_with("project in") { Err("acli jira: timeout".into()) } else { Ok(vec![issue("A-1", "In Progress", "me@x")]) }
+    }
+    fn extra(&self, _: &str) -> Result<RawExtra, String> {
+        Err("no".into())
+    }
+}
+
+impl CodeHost for Fake {
+    fn prs(&self, _: &[String]) -> Result<(String, Vec<GhPr>), String> {
+        Err("gh api: HTTP 502".into())
+    }
+}
+
+#[test]
+fn failed_team_and_pr_searches_give_warnings() {
+    let b = board::fetch(&cfg("/nowhere"), &Fake, &Fake).unwrap();
+    assert_eq!(b.tickets.len(), 1);
+    assert_eq!(b.warnings, ["no team tickets: acli jira: timeout", "no PRs: gh api: HTTP 502"]);
 }
