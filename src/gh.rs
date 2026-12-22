@@ -4,6 +4,8 @@ use serde_json::Value;
 
 // GitHub search allows at most 5 boolean operators in one query.
 const CHUNK: usize = 6;
+// GitHub gives HTTP 502 for one query with about 44 keys, so each call has at most 3 searches.
+const BATCH: usize = 3 * CHUNK;
 
 pub struct GhCodeHost {
     pub org: String,
@@ -109,8 +111,20 @@ impl CodeHost for GhCodeHost {
         if keys.is_empty() {
             return Ok((String::new(), vec![]));
         }
-        let q = format!("query={}", query(&self.org, keys));
-        let out = run("gh", &["api", "graphql", "-f", &q]).map_err(|e| if e.contains("401") { format!("{e}. Run `gh auth login`") } else { e })?;
-        parse(&out)
+        let outs: Vec<Result<String, String>> = std::thread::scope(|s| {
+            let calls: Vec<_> = keys
+                .chunks(BATCH)
+                .map(|b| s.spawn(move || run("gh", &["api", "graphql", "-f", &format!("query={}", query(&self.org, b))])))
+                .collect();
+            calls.into_iter().map(|c| c.join().unwrap_or_else(|_| Err("gh api: thread panicked".into()))).collect()
+        });
+        let (mut login, mut prs) = (String::new(), vec![]);
+        for out in outs {
+            let out = out.map_err(|e| if e.contains("401") { format!("{e}. Run `gh auth login`") } else { e })?;
+            let (l, p) = parse(&out)?;
+            login = l;
+            prs.extend(p);
+        }
+        Ok((login, prs))
     }
 }

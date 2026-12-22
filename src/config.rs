@@ -14,10 +14,14 @@ pub struct Jira {
     pub in_progress: String,
     pub review: String,
     /// The projects of the full view. Empty means the projects of my tickets.
-    #[serde(default)]
+    #[serde(default = "projects")]
     pub projects: Vec<String>,
     #[serde(default = "release")]
     pub release: String,
+}
+
+fn projects() -> Vec<String> {
+    ["DATA", "API", "MLP", "DS", "UI", "DEVOPS"].map(String::from).to_vec()
 }
 
 fn release() -> String {

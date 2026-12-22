@@ -197,3 +197,12 @@ fn failed_team_and_pr_searches_give_warnings() {
     assert_eq!(b.tickets.len(), 1);
     assert_eq!(b.warnings, ["no team tickets: acli jira: timeout", "no PRs: gh api: HTTP 502"]);
 }
+
+#[test]
+fn projects_default_to_the_team_projects() {
+    let c: Config = toml::from_str(
+        "[jira]\nreviewers_field = \"R\"\nin_progress = \"I\"\nreview = \"V\"\n[github]\norg = \"O\"\n[paths]\nrepos = \"/r\"\ntickets = \"/t\"\n",
+    )
+    .unwrap();
+    assert_eq!(c.jira.projects, ["DATA", "API", "MLP", "DS", "UI", "DEVOPS"]);
+}

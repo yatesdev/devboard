@@ -55,6 +55,7 @@ pub fn bindings(app: &App) -> Vec<Binding> {
         v.push(bind("b", Char('b'), "Open the ticket", false, None));
         let (desc, short) = if app.all { ("Show only my tickets", "only me") } else { ("Show all tickets of the board", "all") };
         v.push(bind("a", Char('a'), desc, false, Some(("a", short))));
+        v.push(bind("p", Char('p'), "Next project filter (all, then each project)", false, Some(("p", "project"))));
     }
     let label = |c: char, other: &str| app.action(c).map_or(other.to_string(), |a| a.label().to_string());
     for (k, c, short, other) in [("s", 's', "start", ""), ("v", 'v', "review", ""), ("c", 'c', "coordinator", "Go to the coordinator"), ("o", 'o', "jira", "")] {

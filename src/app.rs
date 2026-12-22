@@ -72,6 +72,8 @@ pub struct App {
     pub help: Option<Help>,
     /// True shows the full board, false only my tickets.
     pub all: bool,
+    /// Only the tickets of this project, if set. `p` steps through the projects on the board.
+    pub project: Option<String>,
 }
 
 impl App {
@@ -85,7 +87,9 @@ impl App {
     pub fn cards(&self, col: usize) -> Vec<(&str, &Ticket)> {
         let Some(b) = &self.board else { return vec![] };
         let Some(stage) = self.stages().get(col).copied() else { return vec![] };
-        let tickets = b.tickets.iter().filter(|t| &t.stage == stage && (self.all || !t.other));
+        let tickets = b.tickets.iter().filter(|t| {
+            &t.stage == stage && (self.all || !t.other) && self.project.as_ref().is_none_or(|p| project(&t.key) == p)
+        });
         if stage != crate::model::STAGES[4] {
             return tickets.map(|t| ("", t)).collect();
         }
@@ -101,6 +105,30 @@ impl App {
             .collect();
         out.sort_by(|a, b| (a.0, &a.1.key).cmp(&(b.0, &b.1.key)));
         out
+    }
+
+    /// The stage indexes of each column slot. The review stages share one slot, stacked.
+    pub fn slots(&self) -> Vec<Vec<usize>> {
+        let mut out: Vec<Vec<usize>> = vec![];
+        for (i, s) in self.stages().iter().enumerate() {
+            match out.last_mut() {
+                Some(last) if s.starts_with("Review") && self.stages()[last[0]].starts_with("Review") => last.push(i),
+                _ => out.push(vec![i]),
+            }
+        }
+        out
+    }
+
+    /// The projects of the tickets on the board, sorted.
+    pub fn projects(&self) -> Vec<&str> {
+        let mut out: Vec<&str> = self.board.iter().flat_map(|b| &b.tickets).map(|t| project(&t.key)).collect();
+        out.sort();
+        out.dedup();
+        out
+    }
+
+    fn slot(&self) -> usize {
+        self.slots().iter().position(|s| s.contains(&self.col)).unwrap_or(0)
     }
 
     pub fn column(&self, col: usize) -> Vec<&Ticket> {
@@ -279,6 +307,16 @@ impl App {
                 self.col = self.stages().iter().position(|s| Some(*s) == stage.as_ref()).unwrap_or(self.col.saturating_sub(1));
                 self.select(key);
             }
+            KeyCode::Char('p') if !self.open => {
+                let key = self.selected().map(|t| t.key.clone());
+                let all = self.projects();
+                let next = match &self.project {
+                    None => all.first(),
+                    Some(p) => all.iter().skip_while(|x| *x != p).nth(1),
+                };
+                self.project = next.map(|s| s.to_string());
+                self.select(key);
+            }
             KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('b') if self.open => self.open = false,
             KeyCode::Char('q') | KeyCode::Esc => self.quit = true,
             KeyCode::Enter if self.open => return self.enter(),
@@ -303,15 +341,31 @@ impl App {
             }
             KeyCode::Char('J') | KeyCode::PageDown if self.open => self.scroll = self.scroll.saturating_add(if code == KeyCode::PageDown { 10 } else { 1 }),
             KeyCode::Char('K') | KeyCode::PageUp if self.open => self.scroll = self.scroll.saturating_sub(if code == KeyCode::PageUp { 10 } else { 1 }),
-            KeyCode::Char('j') | KeyCode::Down => self.row = (self.row + 1).min(self.column(self.col).len().saturating_sub(1)),
-            KeyCode::Char('k') | KeyCode::Up => self.row = self.row.saturating_sub(1),
+            KeyCode::Char('j') | KeyCode::Down => {
+                let stack = &self.slots()[self.slot()];
+                if self.row + 1 >= self.column(self.col).len() && stack.last() != Some(&self.col) {
+                    (self.col, self.row) = (self.col + 1, 0);
+                } else {
+                    self.row = (self.row + 1).min(self.column(self.col).len().saturating_sub(1));
+                }
+            }
+            KeyCode::Char('k') | KeyCode::Up => {
+                if self.row == 0 && self.slots()[self.slot()][0] != self.col {
+                    self.col -= 1;
+                    self.row = self.column(self.col).len().saturating_sub(1);
+                } else {
+                    self.row = self.row.saturating_sub(1);
+                }
+            }
             KeyCode::Char('l') | KeyCode::Right if !self.open => {
-                self.col = (self.col + 1).min(self.stages().len().saturating_sub(1));
-                self.row = 0;
+                if let Some(s) = self.slots().get(self.slot() + 1) {
+                    (self.col, self.row) = (s[0], 0);
+                }
             }
             KeyCode::Char('h') | KeyCode::Left if !self.open => {
-                self.col = self.col.saturating_sub(1);
-                self.row = 0;
+                if let Some(s) = self.slot().checked_sub(1).map(|i| self.slots()[i].clone()) {
+                    (self.col, self.row) = (s[0], 0);
+                }
             }
             _ => {}
         }
@@ -468,4 +522,8 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
     })();
     ratatui::restore();
     result
+}
+
+fn project(key: &str) -> &str {
+    key.rsplit_once('-').map_or(key, |(p, _)| p)
 }

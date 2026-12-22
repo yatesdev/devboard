@@ -168,6 +168,9 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
     } else if let Some(b) = app.board.as_ref().filter(|b| !b.warnings.is_empty()) {
         right.push(Span::from(format!("\u{f071} {} ", b.warnings.join(" · "))).fg(Color::Yellow));
     }
+    if let Some(p) = &app.project {
+        right.push(Span::from(format!("\u{f0b0} {p} ")).fg(Color::Blue));
+    }
     if app.loading {
         right.push(Span::from("\u{f110} loading ").fg(Color::Yellow));
     } else if let Some(at) = app.loaded {
@@ -182,8 +185,17 @@ fn keybar(f: &mut Frame, app: &App, area: Rect) {
 /// Kanban columns of cards. The selected card has a thick green border.
 fn board(f: &mut Frame, app: &App, area: Rect) {
     let stages = app.stages();
-    let cols = Layout::horizontal(vec![Constraint::Ratio(1, stages.len().max(1) as u32); stages.len()]).spacing(1).split(area);
+    let slots = app.slots();
+    let cols = Layout::horizontal(vec![Constraint::Ratio(1, slots.len().max(1) as u32); slots.len()]).spacing(1).split(area);
+    let mut rects = vec![];
+    for (slot, col) in slots.iter().zip(cols.iter()) {
+        let share = col.height / slot.len() as u16;
+        let fit = |i: usize| Constraint::Length((2 + CARD * app.cards(i).len() as u16).min(share));
+        let heights: Vec<Constraint> = slot.iter().enumerate().map(|(n, &i)| if n + 1 == slot.len() { Constraint::Fill(1) } else { fit(i) }).collect();
+        rects.extend(Layout::vertical(heights).split(*col).iter().copied());
+    }
     for (i, stage) in stages.into_iter().enumerate() {
+        let area = rects[i];
         let tickets = app.cards(i);
         let mut keys: Vec<&str> = tickets.iter().map(|(_, t)| t.key.as_str()).collect();
         keys.sort();
@@ -191,8 +203,8 @@ fn board(f: &mut Frame, app: &App, area: Rect) {
         let (_, color) = stage_style(stage);
         let title = Line::from(vec![Span::from(format!(" {stage} ")).fg(color).bold(), badge(keys.len().to_string(), color)]);
         let col = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(if i == app.col { color } else { DIM })).title(title);
-        let inner = col.inner(cols[i]);
-        f.render_widget(col, cols[i]);
+        let inner = col.inner(area);
+        f.render_widget(col, area);
         let fit = (inner.height / CARD).max(1) as usize;
         let skip = if i == app.col { (app.row + 1).saturating_sub(fit) } else { 0 };
         for (n, (r, (repo, t))) in tickets.iter().enumerate().skip(skip).take(fit).enumerate() {

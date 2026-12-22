@@ -263,10 +263,14 @@ fn a_toggles_the_full_board() {
     let s = screen(&a);
     assert!(s.contains("B-1") && s.contains("Review: others  1 ") && s.contains("a only me"), "{s}");
     assert_eq!(a.selected().unwrap().key, "A-1", "the selection stays on the same ticket");
-    for _ in 0..3 {
-        a.key(KeyCode::Char('l'));
-    }
-    assert_eq!(a.selected().unwrap().key, "B-2");
+    a.key(KeyCode::Char('l'));
+    assert_eq!(a.selected().unwrap().key, "A-2", "l moves to the review slot, mine first");
+    a.key(KeyCode::Char('j'));
+    a.key(KeyCode::Char('j'));
+    assert_eq!(a.selected().unwrap().key, "B-2", "j moves down the stacked review stages");
+    a.key(KeyCode::Char('k'));
+    assert_eq!(a.selected().unwrap().key, "A-3");
+    a.key(KeyCode::Char('j'));
     a.key(KeyCode::Char('a'));
     assert_eq!((a.col, a.selected().unwrap().key.as_str()), (2, "A-3"), "a hidden column moves the selection into the view");
 }
@@ -293,4 +297,19 @@ fn board_warnings_show_in_the_key_bar() {
     a.board.as_mut().unwrap().warnings = vec!["no PRs: gh api: HTTP 502".into()];
     let s = screen(&a);
     assert!(s.contains("\u{f071} no PRs: gh api: HTTP 502"), "{s}");
+}
+
+#[test]
+fn p_steps_through_the_project_filters() {
+    let mut a = app();
+    a.board.as_mut().unwrap().tickets.push(ticket("Review: mine", "B-1"));
+    assert_eq!(a.projects(), ["A", "B"]);
+    a.key(KeyCode::Char('l'));
+    a.key(KeyCode::Char('p'));
+    assert_eq!((a.project.as_deref(), a.column(1).len()), (Some("A"), 1));
+    a.key(KeyCode::Char('p'));
+    assert_eq!((a.project.as_deref(), a.selected().unwrap().key.as_str()), (Some("B"), "B-1"));
+    assert!(screen(&a).contains("\u{f0b0} B"));
+    a.key(KeyCode::Char('p'));
+    assert_eq!((a.project.as_deref(), a.column(1).len()), (None, 2));
 }
