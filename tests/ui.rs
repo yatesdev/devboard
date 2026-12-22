@@ -269,3 +269,19 @@ fn a_toggles_the_full_board() {
     a.key(KeyCode::Char('a'));
     assert_eq!((a.col, a.selected().unwrap().key.as_str()), (2, "A-3"), "a hidden column moves the selection into the view");
 }
+
+#[test]
+fn ready_for_release_lists_one_card_for_each_repo() {
+    let pr = |repo: &str, n| Pr { repo: repo.into(), number: n, url: "p".into(), state: "merged".into(), ..Default::default() };
+    let mut a = app();
+    let b = a.board.as_mut().unwrap();
+    b.tickets.push(Ticket { prs: vec![pr("api", 9), pr("web", 10)], ..ticket("Ready for Release", "R-1") });
+    b.tickets.push(Ticket { prs: vec![pr("api", 11)], ..ticket("Ready for Release", "R-2") });
+    b.tickets.push(Ticket { prs: vec![], ..ticket("Ready for Release", "R-3") });
+    let cards: Vec<(&str, &str)> = a.cards(3).into_iter().map(|(r, t)| (r, t.key.as_str())).collect();
+    assert_eq!(cards, [("(no PR)", "R-3"), ("api", "R-1"), ("api", "R-2"), ("web", "R-1")]);
+    let s = screen(&a);
+    for want in ["Ready for Release  3 ", " web "] {
+        assert!(s.contains(want), "missing {want:?} in\n{s}");
+    }
+}

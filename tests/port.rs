@@ -3,7 +3,7 @@ use serde_json::json;
 
 fn cfg(repos: &str) -> Config {
     Config {
-        jira: Jira { reviewers_field: "Reviewers".into(), in_progress: "In Progress".into(), review: "Review and Test".into(), projects: vec![] },
+        jira: Jira { reviewers_field: "Reviewers".into(), in_progress: "In Progress".into(), review: "Review and Test".into(), projects: vec![], release: "Ready for Release".into() },
         github: Github { org: "O".into() },
         paths: Paths { repos: repos.into(), tickets: "/t".into() },
     }
@@ -93,7 +93,7 @@ fn board_rows() {
     std::fs::remove_dir_all(&tmp).unwrap();
 
     let keys: Vec<(&str, &str)> = b.tickets.iter().map(|t| (t.stage.as_str(), t.key.as_str())).collect();
-    assert_eq!(keys, [("In Progress", "A-5"), ("Review: mine", "A-2"), ("Review: reviewer", "A-4")]);
+    assert_eq!(keys, [("In Progress", "A-5"), ("Review: mine", "A-2"), ("Review: reviewer", "A-4"), ("Ready for Release", "R-1")]);
     assert_eq!(b.tickets[0].url, "https://x.net/browse/A-5");
     let a2 = &b.tickets[1];
     assert_eq!(a2.prs.len(), 2);

@@ -4,7 +4,7 @@ use devboard::model::*;
 
 fn cfg() -> Config {
     Config {
-        jira: Jira { reviewers_field: "Reviewers".into(), in_progress: "In Progress".into(), review: "Review and Test".into(), projects: vec![] },
+        jira: Jira { reviewers_field: "Reviewers".into(), in_progress: "In Progress".into(), review: "Review and Test".into(), projects: vec![], release: "Ready for Release".into() },
         github: Github { org: "O".into() },
         paths: Paths { repos: "/r".into(), tickets: "/nowhere/tickets".into() },
     }

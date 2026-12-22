@@ -28,6 +28,8 @@ pub fn stage(issue: &Issue, email: &str, cfg: &Config) -> Option<&'static str> {
         Some(STAGES[0])
     } else if issue.status == cfg.jira.review {
         Some(if issue.other { STAGES[3] } else if issue.assignee_email.as_deref() == Some(email) { STAGES[1] } else { STAGES[2] })
+    } else if issue.status == cfg.jira.release {
+        Some(STAGES[4])
     } else {
         None
     }
@@ -35,8 +37,8 @@ pub fn stage(issue: &Issue, email: &str, cfg: &Config) -> Option<&'static str> {
 
 pub fn jql(cfg: &Config) -> String {
     format!(
-        "(status = \"{}\" AND assignee = currentUser()) OR (status = \"{}\" AND (assignee = currentUser() OR {} = currentUser())) ORDER BY key",
-        cfg.jira.in_progress, cfg.jira.review, cfg.jira.reviewers_field
+        "(status = \"{}\" AND assignee = currentUser()) OR (status = \"{}\" AND (assignee = currentUser() OR {} = currentUser())) OR status = \"{}\" ORDER BY key",
+        cfg.jira.in_progress, cfg.jira.review, cfg.jira.reviewers_field, cfg.jira.release
     )
 }
 

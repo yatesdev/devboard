@@ -76,6 +76,7 @@ pub fn stage_style(stage: &str) -> (char, Color) {
         "In Progress" => ('\u{f04b}', Color::Green),
         "Review: mine" => ('\u{f407}', Color::Blue),
         "Review: others" => ('\u{f0c0}', Color::Cyan),
+        "Ready for Release" => ('\u{f135}', Color::Yellow),
         _ => ('\u{f06e}', Color::Magenta),
     }
 }
@@ -181,21 +182,25 @@ fn board(f: &mut Frame, app: &App, area: Rect) {
     let stages = app.stages();
     let cols = Layout::horizontal(vec![Constraint::Ratio(1, stages.len().max(1) as u32); stages.len()]).spacing(1).split(area);
     for (i, stage) in stages.into_iter().enumerate() {
-        let tickets = app.column(i);
+        let tickets = app.cards(i);
+        let mut keys: Vec<&str> = tickets.iter().map(|(_, t)| t.key.as_str()).collect();
+        keys.sort();
+        keys.dedup();
         let (_, color) = stage_style(stage);
-        let title = Line::from(vec![Span::from(format!(" {stage} ")).fg(color).bold(), badge(tickets.len().to_string(), color)]);
+        let title = Line::from(vec![Span::from(format!(" {stage} ")).fg(color).bold(), badge(keys.len().to_string(), color)]);
         let col = Block::bordered().border_type(BorderType::Rounded).border_style(Style::new().fg(if i == app.col { color } else { DIM })).title(title);
         let inner = col.inner(cols[i]);
         f.render_widget(col, cols[i]);
         let fit = (inner.height / CARD).max(1) as usize;
         let skip = if i == app.col { (app.row + 1).saturating_sub(fit) } else { 0 };
-        for (n, (r, t)) in tickets.iter().enumerate().skip(skip).take(fit).enumerate() {
+        for (n, (r, (repo, t))) in tickets.iter().enumerate().skip(skip).take(fit).enumerate() {
             let rect = Rect { y: inner.y + n as u16 * CARD, height: CARD.min(inner.height), ..inner };
             let sel = i == app.col && r == app.row;
             let card = Block::bordered()
                 .border_type(if sel { BorderType::Thick } else { BorderType::Rounded })
                 .border_style(Style::new().fg(if sel { FOCUS } else { DIM }))
-                .padding(Padding::horizontal(1));
+                .padding(Padding::horizontal(1))
+                .title(if repo.is_empty() { Line::default() } else { Line::from(format!(" {repo} ")).fg(Color::Gray) });
             let lines = vec![
                 Line::from([vec![Span::from(format!("{} ", t.key)).fg(color).bold()], marker_badge(t)].concat()),
                 Line::from(t.summary.clone()).fg(if sel { Color::White } else { Color::Gray }),

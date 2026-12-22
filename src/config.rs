@@ -16,6 +16,12 @@ pub struct Jira {
     /// The projects of the full view. Empty means the projects of my tickets.
     #[serde(default)]
     pub projects: Vec<String>,
+    #[serde(default = "release")]
+    pub release: String,
+}
+
+fn release() -> String {
+    "Ready for Release".into()
 }
 
 #[derive(Deserialize, Clone)]

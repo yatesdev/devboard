@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-/// The last stage holds the review tickets of other people. Only the full view shows it.
-pub const STAGES: [&str; 4] = ["In Progress", "Review: mine", "Review: reviewer", "Review: others"];
+/// Only the full view shows "Review: others": the review tickets of other people.
+pub const STAGES: [&str; 5] = ["In Progress", "Review: mine", "Review: reviewer", "Review: others", "Ready for Release"];
 
 #[derive(Serialize, Deserialize, Debug, Clone, PartialEq)]
 #[serde(rename_all = "camelCase")]

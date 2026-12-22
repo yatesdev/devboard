@@ -81,10 +81,30 @@ impl App {
         b.stages.iter().filter(|s| self.all || *s != crate::model::STAGES[3]).collect()
     }
 
-    pub fn column(&self, col: usize) -> Vec<&Ticket> {
+    /// The cards of column COL with their repo label. Ready for Release has one card for each repo of a ticket, sorted by repo.
+    pub fn cards(&self, col: usize) -> Vec<(&str, &Ticket)> {
         let Some(b) = &self.board else { return vec![] };
         let Some(stage) = self.stages().get(col).copied() else { return vec![] };
-        b.tickets.iter().filter(|t| &t.stage == stage && (self.all || !t.other)).collect()
+        let tickets = b.tickets.iter().filter(|t| &t.stage == stage && (self.all || !t.other));
+        if stage != crate::model::STAGES[4] {
+            return tickets.map(|t| ("", t)).collect();
+        }
+        let mut out: Vec<(&str, &Ticket)> = tickets
+            .flat_map(|t| {
+                let mut repos: Vec<&str> = t.prs.iter().map(|p| p.repo.as_str()).collect();
+                repos.dedup();
+                if repos.is_empty() {
+                    repos.push("(no PR)");
+                }
+                repos.into_iter().map(move |r| (r, t))
+            })
+            .collect();
+        out.sort_by(|a, b| (a.0, &a.1.key).cmp(&(b.0, &b.1.key)));
+        out
+    }
+
+    pub fn column(&self, col: usize) -> Vec<&Ticket> {
+        self.cards(col).into_iter().map(|(_, t)| t).collect()
     }
 
     /// Moves the selection to KEY if the view shows it, else keeps the column and row in the view.
@@ -254,7 +274,9 @@ impl App {
             }
             KeyCode::Char('a') if !self.open => {
                 let key = self.selected().map(|t| t.key.clone());
+                let stage = self.stages().get(self.col).map(|s| s.to_string());
                 self.all = !self.all;
+                self.col = self.stages().iter().position(|s| Some(*s) == stage.as_ref()).unwrap_or(self.col.saturating_sub(1));
                 self.select(key);
             }
             KeyCode::Char('q') | KeyCode::Esc | KeyCode::Char('b') if self.open => self.open = false,
