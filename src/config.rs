@@ -62,8 +62,15 @@ pub fn cache_path() -> PathBuf {
     xdg("XDG_CACHE_HOME", ".cache").join("devboard/board.json")
 }
 
+/// The config file with all keys, their defaults, and comments. The first run writes it.
+pub const EXAMPLE: &str = include_str!("../config.example.toml");
+
 pub fn load() -> Result<Config, String> {
     let path = config_path();
+    if !path.exists() {
+        let _ = path.parent().map(std::fs::create_dir_all);
+        std::fs::write(&path, EXAMPLE).map_err(|e| format!("config {}: {e}", path.display()))?;
+    }
     let text = std::fs::read_to_string(&path).map_err(|e| format!("config {}: {e}", path.display()))?;
     toml::from_str(&text).map_err(|e| format!("config {}: {e}", path.display()))
 }

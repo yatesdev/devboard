@@ -29,6 +29,8 @@ pub enum Req {
     HunkPr(String, String),
     /// Read the git state of these worktrees.
     Git(Vec<String>),
+    /// Edit config.toml in $EDITOR, then load it again.
+    Config,
 }
 
 pub enum Msg {
@@ -268,6 +270,7 @@ impl App {
         }
         match code {
             KeyCode::Char('?') => self.help = Some(Help::default()),
+            KeyCode::Char('C') => return vec![Req::Config],
             KeyCode::Char('h') if self.open && self.section == 3 => {
                 let Some(p) = self.selected().and_then(|t| t.prs.get(self.item)) else { return vec![] };
                 return vec![Req::HunkPr(p.url.clone(), p.root.clone().unwrap_or_default())];
@@ -425,13 +428,13 @@ fn spawn(req: Req, cfg: &Config, tx: &Sender<Msg>) {
                 Msg::Extra(key, x)
             }
             Req::Git(wts) => Msg::Git(wts.into_iter().filter_map(|w| crate::local::git_state(&w).map(|g| (w, g))).collect()),
-            Req::Act(_) | Req::Edit(..) | Req::Hunk(_) | Req::HunkPr(..) => return,
+            Req::Act(_) | Req::Edit(..) | Req::Hunk(_) | Req::HunkPr(..) | Req::Config => return,
         };
         let _ = tx.send(msg);
     });
 }
 
-pub fn run(cfg: Config) -> std::io::Result<()> {
+pub fn run(mut cfg: Config) -> std::io::Result<()> {
     let mut app = App::default();
     if let Some((b, at)) = board::cached() {
         app.board = Some(b);
@@ -454,6 +457,23 @@ pub fn run(cfg: Config) -> std::io::Result<()> {
             {
                 for req in app.key(k.code) {
                     match &req {
+                        Req::Config => {
+                            let path = crate::config::config_path();
+                            let before = std::fs::read_to_string(&path).unwrap_or_default();
+                            ratatui::restore();
+                            let res = crate::edit::open(&path, &crate::edit::editor());
+                            terminal = ratatui::init();
+                            match res.and_then(|()| crate::config::load()) {
+                                Err(e) => app.error = Some(format!("{e}. devboard keeps the old config")),
+                                Ok(_) if std::fs::read_to_string(&path).unwrap_or_default() == before => app.notice = Some("config unchanged".into()),
+                                Ok(new) => {
+                                    cfg = new;
+                                    app.notice = Some("config saved. Refreshing".into());
+                                    app.loading = true;
+                                    spawn(Req::Board, &cfg, &tx);
+                                }
+                            }
+                        }
                         Req::Edit(dir, key) => {
                         ratatui::restore();
                         let res = crate::edit::edit(std::path::Path::new(dir), key, &crate::edit::editor());

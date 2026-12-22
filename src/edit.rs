@@ -15,20 +15,26 @@ pub fn editor() -> String {
         .unwrap_or_else(|| "vi".into())
 }
 
+/// Opens PATH in EDITOR and waits for it to exit.
+pub fn open(path: &Path, editor: &str) -> Result<(), String> {
+    let status = std::process::Command::new("sh")
+        .args(["-c", &format!("{editor} \"$1\""), "sh"])
+        .arg(path)
+        .status()
+        .map_err(|e| format!("{editor}: {e}"))?;
+    if !status.success() {
+        return Err(format!("{editor} exited with {status}"));
+    }
+    Ok(())
+}
+
 /// Edits a copy of DIR/PLAN.md in EDITOR, and copies it back only when PLAN.md did not change meanwhile.
 pub fn edit(dir: &Path, key: &str, editor: &str) -> Result<Edit, String> {
     let plan = dir.join("PLAN.md");
     let before = std::fs::read_to_string(&plan).map_err(|e| format!("{}: {e}", plan.display()))?;
     let copy = std::env::temp_dir().join(format!("devboard-{key}-PLAN.md"));
     std::fs::write(&copy, &before).map_err(|e| format!("{}: {e}", copy.display()))?;
-    let status = std::process::Command::new("sh")
-        .args(["-c", &format!("{editor} \"$1\""), "sh"])
-        .arg(&copy)
-        .status()
-        .map_err(|e| format!("{editor}: {e}"))?;
-    if !status.success() {
-        return Err(format!("{editor} exited with {status}. Your text is in {}", copy.display()));
-    }
+    open(&copy, editor).map_err(|e| format!("{e}. Your text is in {}", copy.display()))?;
     let after = std::fs::read_to_string(&copy).map_err(|e| format!("{}: {e}", copy.display()))?;
     if after == before {
         let _ = std::fs::remove_file(&copy);

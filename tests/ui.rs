@@ -313,3 +313,11 @@ fn p_steps_through_the_project_filters() {
     a.key(KeyCode::Char('p'));
     assert_eq!((a.project.as_deref(), a.column(1).len()), (None, 2));
 }
+
+#[test]
+fn shift_c_edits_the_config() {
+    let mut a = app();
+    assert_eq!(a.key(KeyCode::Char('C')), [Req::Config]);
+    a.open = true;
+    assert_eq!(a.key(KeyCode::Char('C')), [Req::Config]);
+}

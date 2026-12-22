@@ -74,6 +74,7 @@ pub fn bindings(app: &App) -> Vec<Binding> {
         }
     }
     v.push(bind("r", Char('r'), "Refresh from Jira and GitHub", true, Some(("r", "refresh"))));
+    v.push(bind("C", Char('C'), "Edit config.toml in $EDITOR, then refresh", true, None));
     v.push(bind("?", Char('?'), "Keybindings", true, Some(("?", "keys"))));
     v.push(bind("q", Char('q'), if app.open { "Back to the board" } else { "Quit" }, true, Some(("q", if app.open { "back" } else { "quit" }))));
     v

@@ -1,0 +1,24 @@
+# devboard configuration. Press C in devboard to edit this file.
+# Location: ${XDG_CONFIG_HOME:-~/.config}/devboard/config.toml
+
+[jira]
+# The Jira field that names the reviewers of a ticket.
+reviewers_field = "Reviewers"
+# The exact Jira status names of the board stages.
+in_progress = "In Progress"
+review = "Review and Test"
+# Optional. Default: "Ready for Release".
+release = "Ready for Release"
+# Optional. The projects of the full view (a) and of the p filter.
+# Default: ["DATA", "API", "MLP", "DS", "UI", "DEVOPS"]. [] means the projects of my tickets.
+projects = ["DATA", "API", "MLP", "DS", "UI", "DEVOPS"]
+
+[github]
+# The GitHub organization to search for the PRs of each ticket.
+org = "Tradeswell"
+
+[paths]
+# The folder with a git clone of each repo.
+repos = "~/development/incremental"
+# The folder of the coordinator ticket folders (<tickets>/<KEY>/PLAN.md).
+tickets = "~/development/incremental/tickets"

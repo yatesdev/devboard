@@ -206,3 +206,13 @@ fn projects_default_to_the_team_projects() {
     .unwrap();
     assert_eq!(c.jira.projects, ["DATA", "API", "MLP", "DS", "UI", "DEVOPS"]);
 }
+
+#[test]
+fn example_config_parses_with_the_defaults() {
+    let ex: Config = toml::from_str(EXAMPLE).unwrap();
+    let min: Config = toml::from_str(
+        "[jira]\nreviewers_field = \"R\"\nin_progress = \"I\"\nreview = \"V\"\n[github]\norg = \"O\"\n[paths]\nrepos = \"/r\"\ntickets = \"/t\"\n",
+    )
+    .unwrap();
+    assert_eq!((ex.jira.projects, ex.jira.release), (min.jira.projects, min.jira.release));
+}
